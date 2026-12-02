@@ -884,7 +884,7 @@ function renderView(){
       <div class="expand" data-k="M${r.sell.id}" onclick="tog(this)">▾ 對應的買進批次（先進先出）</div>
       <div class="lots" style="display:none">${r.matches.map(m=>`<div class="lot" style="flex-direction:column"><div style="display:flex;justify-content:space-between;gap:8px"><span>${dt(m.buy.date)} 買 @${fmtP(m.buy.price)}・${qtyTxt(m.shares)}・持有${m.days}天</span><span class="${cls(m.pl)}">${sgn(m.pl)}</span></div>${rtxt(m.buy)?`<div style="color:var(--ink);margin-top:3px">💬 ${esc(rtxt(m.buy))}</div>`:''}</div>`).join('')}
       <div class="lot"><span>手續費＋證交稅</span><span>${fmt(r.fee+r.tax)}</span></div></div>
-      <div class="acts"><button onclick="openEdit('s','${r.sell.id}')">✎ 修改這筆賣出</button><button onclick="askDel('s','${r.sell.id}')">刪除</button></div></div>`).join(''):'<div class="empty">沒有符合的紀錄</div>';
+      <div class="acts"><button onclick="editBuyWhy('${r.sell.id}')">✎ 修改買進原因</button><button onclick="openEdit('s','${r.sell.id}')">✎ 修改這筆賣出</button><button onclick="askDel('s','${r.sell.id}')">刪除</button></div></div>`).join(''):'<div class="empty">沒有符合的紀錄</div>';
   }else{
     const rmap=Object.fromEntries(realized.map(r=>[r.sell.id,r]));
     const list=[...DB.buys.map(b=>({k:'b',o:b})),...DB.sells.map(s=>({k:'s',o:s}))]
@@ -921,6 +921,17 @@ function openEdit(k,id){
      <label class="f">盤勢／新聞補充</label><input id="ed-mkt" value="${esc(o.mktNote||'')}">`}
    <div class="row"><button class="btn ghost" onclick="closeEdit()">取消</button><button class="btn" onclick="saveEdit()">儲存</button></div>`;
   Object.entries(EDIT.sets).forEach(([x,S])=>{if($('ed-rs-'+x))renderReasons(x,'ed-rs-'+x,S)});
+  $('editBg').style.display='block';$('editSheet').style.display='block';
+}
+// 已實現卡片 → 修改買進原因：只有一批就直接開；多批先選要改哪一批
+function editBuyWhy(sid){
+  const r=compute().realized.find(x=>x.sell.id===sid);if(!r)return;
+  const ids=[...new Set(r.matches.map(m=>m.buy.id))];
+  if(ids.length===1)return openEdit('b',ids[0]);
+  EDIT=null;
+  $('editSheet').innerHTML=`<h3>要修改哪一批的買進原因？</h3>
+   ${ids.map(id=>{const b=DB.buys.find(x=>x.id===id);return `<button class="btn ghost" style="width:100%;margin-bottom:8px;text-align:left" onclick="openEdit('b','${id}')">${dt(b.date)} 買 @${fmtP(b.price)}・${qtyTxt(b.shares)}<br><small style="color:var(--sub)">${esc(rtxt(b)||'（尚未填原因）')}</small></button>`}).join('')}
+   <button class="btn ghost" style="width:100%" onclick="closeEdit()">取消</button>`;
   $('editBg').style.display='block';$('editSheet').style.display='block';
 }
 function closeEdit(){$('editBg').style.display='none';$('editSheet').style.display='none';EDIT=null}
