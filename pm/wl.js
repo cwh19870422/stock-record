@@ -13,7 +13,71 @@ window.WL = (() => {
   const subs = [];
   let status = '同步中…';
   const emit = () => subs.forEach(f => f(data, status));
+  // ---- 跟著登入帳號同步（Firebase：users/{uid}/wl/main）；沒登入時才用舊的同步碼 ----
+  let fbDoc = null, fbUid = null, fbReady = null, unsub = null;
+  const addScript = src => new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = no; document.head.appendChild(e); });
+  function initFB() {
+    if (fbReady) return fbReady;
+    fbReady = (async () => {
+      try {
+        const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
+        if (!window.firebase) await addScript(V + 'firebase-app-compat.js');
+        if (!firebase.auth) await addScript(V + 'firebase-auth-compat.js');
+        if (!firebase.firestore) await addScript(V + 'firebase-firestore-compat.js');
+        const cfg = await fetch('config.json', { cache: 'no-store' }).then(r => r.json());
+        if (!cfg.firebase?.apiKey) return null;
+        const app = firebase.apps.find(a => a.name === 'wl') || firebase.initializeApp(cfg.firebase, 'wl');
+        const auth = app.auth();
+        const user = await new Promise(res => { const u = auth.onAuthStateChanged(x => { u(); res(x); }); setTimeout(() => res(auth.currentUser), 6000); });
+        if (!user) return null;
+        fbUid = user.uid; fbDoc = app.firestore().doc(`users/${user.uid}/wl/main`);
+        return fbDoc;
+      } catch { return null; }
+    })();
+    return fbReady;
+  }
+  const codesOf = d => (d?.cats || []).reduce((n, c) => n + c.groups.reduce((m, g) => m + g.codes.length, 0), 0);
+  // 合併：同名大分類／分類合在一起，股票聯集
+  function merge(a, b) {
+    const out = JSON.parse(JSON.stringify(a));
+    (b?.cats || []).forEach(cb => {
+      let ca = out.cats.find(x => x.name === cb.name);
+      if (!ca) { out.cats.push(JSON.parse(JSON.stringify(cb))); return; }
+      cb.groups.forEach(gb => {
+        const ga = ca.groups.find(x => x.name === gb.name);
+        if (!ga) ca.groups.push(JSON.parse(JSON.stringify(gb)));
+        else gb.codes.forEach(c => { if (!ga.codes.includes(c)) ga.codes.push(c); });
+      });
+    });
+    out.updated = Math.max(a.updated || 0, b?.updated || 0, 1);
+    return out;
+  }
+  async function workerGet() { try { const r = await fetch(API + id, { cache: 'no-store' }); const d = await r.json(); return d?.cats?.length ? d : null; } catch { return null; } }
   async function load() {
+    const doc = await initFB();
+    if (doc) {
+      try {
+        const snap = await doc.get(), remote = snap.exists ? JSON.parse(snap.data().json || 'null') : null;
+        const linked = ls.get('wl-fb') === fbUid;
+        if (!remote) {
+          // 雲端還沒有：把這台（含舊同步碼上的）清單搬上去
+          const w = await workerGet();
+          if (w && (w.updated || 0) > (data.updated || 0)) data = w;
+          if (codesOf(data) || data.updated) { data.updated = data.updated || Date.now(); await fbPut(); }
+        } else if (!linked) {
+          data = codesOf(data) ? merge(remote, data) : remote;
+          if (codesOf(data) !== codesOf(remote)) await fbPut();
+        } else if ((remote.updated || 0) >= (data.updated || 0)) data = remote;
+        else await fbPut();
+        ls.set('wl-fb', fbUid); ls.set('wl-data', JSON.stringify(data)); status = '已同步（帳號）';
+        if (!unsub) unsub = doc.onSnapshot(sn => {
+          if (!sn.exists || sn.metadata.hasPendingWrites) return;
+          const r = JSON.parse(sn.data().json || 'null');
+          if (r && (r.updated || 0) > (data.updated || 0)) { data = r; ls.set('wl-data', JSON.stringify(data)); status = '已同步（帳號）'; emit(); }
+        });
+      } catch (e) { status = '同步失敗（暫存在本機）'; }
+      emit(); return data;
+    }
     try {
       const r = await fetch(API + id, { cache: 'no-store' }), remote = await r.json();
       if (remote?.cats?.length && (remote.updated || 0) >= (data.updated || 0)) data = remote;
@@ -22,8 +86,14 @@ window.WL = (() => {
     } catch { status = '離線（暫存在本機）'; }
     emit(); return data;
   }
+  async function fbPut() { await fbDoc.set({ json: JSON.stringify(data), updated: data.updated || Date.now() }); }
   let timer;
   async function push() {
+    if (fbDoc) {
+      try { await fbPut(); status = '已同步（帳號）'; } catch { status = '同步失敗（暫存在本機）'; }
+      fetch(API + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).catch(() => {});
+      emit(); return;
+    }
     try { const r = await fetch(API + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); status = r.ok ? '已同步' : '同步失敗'; }
     catch { status = '離線（暫存在本機）'; }
     emit();

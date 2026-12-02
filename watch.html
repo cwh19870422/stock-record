@@ -214,7 +214,7 @@ function settings() {
     ${c.groups.map((g, gi) => `<label style="justify-content:space-between"><span>${esc(g.name)} <span class="mut" style="font-size:12px">${g.codes.length} 檔</span></span><span>
       <button class="del" data-rg="${ci}.${gi}" style="color:#1f7fa8">改名</button>${gi ? `<button class="del" data-ug="${ci}.${gi}" style="color:#8a7862">↑</button>` : ''}${c.groups.length > 1 ? `<button class="del" data-dg="${ci}.${gi}">刪除</button>` : ''}</span></label>`).join('')}`).join('');
   WL.modal(`<h3>⚙️ 分類管理</h3><div id="sb">${body()}</div>
-    <h3 style="margin-top:18px">🔗 手機電腦同步</h3><p class="mut" style="font-size:13px;margin:0 0 6px">在另一台裝置打開這個連結，就會看到同一份自選清單（連結請勿分享給別人）</p>
+    <h3 style="margin-top:18px">🔗 手機電腦同步</h3><p class="mut" style="font-size:13px;margin:0 0 6px">App 有登入時，自選清單會跟著帳號自動同步到手機、iPad、電腦，不用做任何設定。這個連結只在沒登入的瀏覽器才需要（請勿分享給別人）</p>
     <div class="row"><input type="text" id="su" readonly value="${WL.syncUrl()}"><button id="sc">複製</button></div>
     <div class="foot"><button class="pri" id="sd">完成</button></div>`, (m, close) => {
     const bind = () => {

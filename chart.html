@@ -83,7 +83,7 @@ details.box[open]>summary::before{content:'▼ '}
 </header>
 <main>
   <div class="head"><span class="n" id="name"></span><span class="c" id="close"></span><span id="chg" style="white-space:nowrap"></span><span id="live" style="font-size:12px"></span></div>
-  <div class="per" id="per"><button data-p="d" class="on">日K</button><button data-p="w">週K</button><button data-p="m">月K</button><span class="act"><button id="simBtn" style="display:none">🔍 找相似走勢</button><button id="star" style="display:none">☆ 加入自選</button></span></div>
+  <div class="per" id="per"><button data-p="d" class="on">日K</button><button data-p="w">週K</button><span class="act"><button id="simBtn" style="display:none">🔍 找相似走勢</button><button id="star" style="display:none">☆ 加入自選</button></span></div>
   <div class="info" id="info">載入中…</div>
   <div class="tg" id="tg">
     <label><input type="checkbox" data-t="wv">頭底</label>
@@ -195,7 +195,7 @@ let DATA, cur;
 const TG = (() => { try { return { wv: false, bb: false, m5: true, m10: true, m20: true, m60: true, ...JSON.parse(localStorage.getItem('k-tg') || '{}') }; } catch { return { wv: false, bb: false, m5: true, m10: true, m20: true, m60: true }; } })();
 try { if (localStorage.getItem('k-waves') === '1' && !localStorage.getItem('k-tg')) TG.wv = true; } catch {}
 let WV = TG.wv;
-let PER = (() => { try { return localStorage.getItem('k-per') || 'd'; } catch { return 'd'; } })();
+let PER = (() => { try { const v = localStorage.getItem('k-per'); return v === 'w' ? 'w' : 'd'; } catch { return 'd'; } })();
 function applyTg() {
   document.querySelectorAll('#tg input').forEach(i => i.checked = !!TG[i.dataset.t]);
   ['m5', 'm10', 'm20', 'm60'].forEach(k => S[k].applyOptions({ visible: TG[k] }));
