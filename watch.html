@@ -57,6 +57,18 @@ main{max-width:760px;margin:0 auto;padding:10px}
 .orow button:disabled{opacity:.3}
 .orow.flash{background:#f6e7c8;transition:background .4s}
 .empty{text-align:center;color:var(--mut);padding:40px 10px;line-height:1.9}
+.card .ind{cursor:pointer}
+.indhd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fdf9f1;border:1px solid #8b6a42;border-radius:12px;padding:8px 10px;margin-bottom:10px;font-size:14px}
+.indhd button{background:#8b6a42;color:#fff;border:0;border-radius:99px;padding:4px 12px 4px 9px;font-size:14px;font-weight:700;cursor:pointer}
+.indhd b{font-size:16px;color:#1f7fa8}
+.irow{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:6px;color:var(--tx);text-decoration:none}
+.irow.me{border-color:#8b6a42;background:#f6ecd8}
+.irow .nm2{flex:1;min-width:0;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.irow .nm2 small{color:var(--mut);font-weight:400;margin-left:5px;font-size:12px}
+.irow .mk{font-size:11px;color:var(--mut)}
+.irow .px{font-weight:700;font-variant-numeric:tabular-nums;min-width:64px;text-align:right}
+.irow .pc{font-weight:700;font-variant-numeric:tabular-nums;min-width:68px;text-align:right}
+@media (min-width:760px){#list .irow{margin-bottom:0}}
 .sysnote{background:#fdf9f1;border:1px solid #8b6a42;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55;margin-bottom:10px}
 .card .why{font-size:13px;color:#4a3c2e;background:#efe5d3;border-radius:8px;padding:5px 8px;margin-top:6px}
 /* iPad／電腦：滿版、卡片多欄 */
@@ -94,7 +106,9 @@ const MAS = [{ k: 5, c: '#c28a12', w: 1.6 }, { k: 20, c: '#1f8fb0', w: 2 }];
 let LIST = [], INFO = new Map(), K = {}, RTQ = {}, SIM = null;
 const isSys = () => cat === 'sys';
 const simPat = () => SIM?.patterns.find(p => 'sys:' + p.id === grp);
-const curCodes = () => isSys() ? (simPat()?.items || []).map(x => x.code) : (WL.findG(grp)?.codes || []);
+const indCodes = () => LIST.filter(x => x[3] === IND).map(x => x[0]);
+const curCodes = () => IND ? (indCodes().length <= 80 ? indCodes() : []) : isSys() ? (simPat()?.items || []).map(x => x.code) : (WL.findG(grp)?.codes || []);
+let IND = new URLSearchParams(location.search).get('ind'), IND_FROM = null, LAST = null;
 let cat = null, grp = null, sortK = 'none', sortDir = -1, ordMode = false, ordFlash = null;
 try { const s = JSON.parse(localStorage.getItem('wl-view') || '{}'); cat = s.cat; grp = s.grp; } catch {}
 const saveView = () => { try { localStorage.setItem('wl-view', JSON.stringify({ cat, grp })); } catch {} };
@@ -158,6 +172,8 @@ function drawTabs() {
   saveView();
 }
 async function drawList() {
+  $('#sort').querySelector('[data-k=v]').style.display = IND ? 'none' : '';
+  if (IND) return drawInd();
   const P = isSys() ? simPat() : null, g = P ? { codes: P.items.map(x => x.code) } : WL.findG(grp);
   const why = P ? new Map(P.items.map(x => [x.code, x])) : null;
   const head = P ? `<div class="sysnote"><b>${esc(P.name)}</b>：${esc(P.desc)}<br><span class="mut">樣板：${esc(P.from)}｜${md(SIM.asOf)} 收盤後掃描全部台股｜依相似度排序</span></div>` : '';
@@ -173,7 +189,7 @@ async function drawList() {
   $('#list').innerHTML = head + codes.map(code => {
     const o = K[code], inf = INFO.get(code), s = stat(code), b = barsOf(code);
     if (!o) return `<div class="card"><div class="hd"><span class="nm">${code}</span><button class="more" data-m="${code}">⋯</button></div><p class="mut">找不到K線資料</p></div>`;
-    return `<div class="card" id="c-${code}"><div class="hd"><div><a class="nm" href="chart.html?s=${code}">${esc(o.n)}<small>${code}</small></a>${inf?.[3] ? `<span class="ind">${esc(inf[3])}</span>` : ''}
+    return `<div class="card" id="c-${code}"><div class="hd"><div><a class="nm" href="chart.html?s=${code}">${esc(o.n)}<small>${code}</small></a>${inf?.[3] ? `<span class="ind" data-ind="${esc(inf[3])}" data-from="${code}" title="看同產業的股票">${esc(inf[3])}</span>` : ''}
       <div class="px ${cls(s.ch)}">${fmt(s.c, s.c >= 100 ? 1 : 2)}<small>${sg(s.ch, 2)}（${fmt(Math.abs(s.p), 2)}%）</small></div>
       <div class="meta"><span>量 ${fmt(s.v)} 張</span><span>${o.m || ''}</span><span>${s.live ? '<span class="live">● 即時</span>' : md(s.d) + ' 收盤'}</span></div>
       ${why?.get(code) ? (w => `<div class="why">頭 <b class="up">${w.head}</b>｜前底 <b class="dn">${w.low}</b>｜相似度 <b>${w.sim.toFixed(2)}</b></div>`)(why.get(code)) : ''}</div>
@@ -182,6 +198,31 @@ async function drawList() {
   }).join('');
 }
 const redraw = () => { drawTabs(); drawList(); };
+// ---- 同產業：點卡片上的產業標籤 ----
+async function drawInd() {
+  $('#ordBtn').style.display = 'none';
+  if (!LAST) { try { LAST = await (await fetch('k/last.json?t=' + Date.now())).json(); } catch { LAST = {}; } }
+  const q = c => { const x = RTQ[c]; if (x?.z && x.y) return [x.z, (x.z / x.y - 1) * 100]; return LAST[c] || [null, null]; };
+  let rows = indCodes().map(c => ({ c, x: INFO.get(c), px: q(c)[0], p: q(c)[1] }));
+  const k = sortK === 'c' ? 'px' : 'p', dir = sortK === 'none' ? -1 : sortDir;
+  rows.sort((a, b) => ((b[k] ?? -1e9) - (a[k] ?? -1e9)) * (dir === -1 ? 1 : -1));
+  const up = rows.filter(r => r.p > 0).length, dn = rows.filter(r => r.p < 0).length;
+  $('#list').innerHTML = `<div class="indhd"><button id="indX">‹ 返回</button><b>🏷️ ${esc(IND)}</b><span class="mut">同產業 ${rows.length} 檔｜<span class="up">漲 ${up}</span>・<span class="dn">跌 ${dn}</span>｜${sortK === 'c' ? '依股價' : '依漲跌幅'}排序</span></div>`
+    + rows.map(r => `<a class="irow${r.c === IND_FROM ? ' me' : ''}" href="chart.html?s=${r.c}"><span class="nm2">${esc(r.x[1])}<small>${r.c}</small></span><span class="mk">${esc(r.x[2] || '')}</span><span class="px ${cls(r.p)}">${r.px == null ? '—' : fmt(r.px, r.px >= 100 ? 1 : 2)}</span><span class="pc ${cls(r.p)}">${r.p == null ? '—' : (r.p > 0 ? '+' : '') + fmt(r.p, 2) + '%'}</span></a>`).join('');
+}
+function openInd(name, from) {
+  IND = name; IND_FROM = from; ordMode = false;
+  if (sortK === 'v') { sortK = 'none'; sortDir = -1; paintSort(); }
+  const u = new URL(location.href); u.searchParams.set('ind', name);
+  history.pushState({ ind: name }, '', u);
+  scrollTo(0, 0); drawList(); liveTick();
+}
+function closeIndSilent() { IND = null; const u = new URL(location.href); u.searchParams.delete('ind'); history.replaceState(null, '', u); }
+function closeInd() {
+  if (history.state?.ind) return history.back();
+  IND = null; const u = new URL(location.href); u.searchParams.delete('ind'); history.replaceState(null, '', u); drawList();
+}
+addEventListener('popstate', () => { IND = new URLSearchParams(location.search).get('ind'); drawList(); });
 // ---- 調整順序模式 ----
 function drawOrder(g) {
   const n = g.codes.length;
@@ -201,11 +242,13 @@ $('#ordBtn').onclick = () => {
 $('#cats').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.addcat != null) return ask('新增大分類', '例如：長線存股、短線波段', v => { const c = WL.addCat(v); cat = c.id; grp = c.groups[0].id; redraw(); });
+  if (IND) closeIndSilent();
   cat = b.dataset.c; grp = null; ordMode = false; redraw();
 };
 $('#grps').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.addgrp != null) return ask('新增分類', '例如：等回後買上漲', v => { const g = WL.addGroup(cat, v); grp = g.id; redraw(); });
+  if (IND) closeIndSilent();
   grp = b.dataset.g; ordMode = false; redraw();
 };
 function paintSort() {
@@ -221,6 +264,9 @@ $('#sort').onclick = e => {
   paintSort(); drawList();
 };
 $('#list').onclick = e => {
+  const ib = e.target.closest('[data-ind]');
+  if (ib) { e.preventDefault(); return openInd(ib.dataset.ind, ib.dataset.from); }
+  if (e.target.closest('#indX')) return closeInd();
   const ob = e.target.closest('[data-o]');
   if (ob) {
     const g = WL.findG(grp); if (!g) return;
