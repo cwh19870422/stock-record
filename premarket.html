@@ -131,6 +131,16 @@ details.dd>summary{color:var(--blue);font-size:14px;cursor:pointer}
   #app>.sec{break-inside:avoid;display:inline-block;width:100%;vertical-align:top}
   #app>:not(.sec){column-span:all}
 }
+.rep .rh{font-size:16px;font-weight:800;line-height:1.45;margin-bottom:8px}
+.rep .rh.up{color:#ff8a8a} .rep .rh.dn{color:#5fd68a} .rep .rh.mid{color:#F0E442}
+.rep .rtags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.rep .rtags span{border:1px solid #3a4a6a;background:#0f1a2e;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:700}
+.rep .ragree{font-size:13px;margin-bottom:6px}
+.rep .rsec{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+.rep .rsec>b{display:block;font-size:14px;margin-bottom:3px}
+.rep .ri{font-size:13px;line-height:1.5;padding-left:16px;text-indent:-16px;margin:2px 0}
+.rep .ri i{font-style:normal;margin-right:4px}
+.rep .rfoot{font-size:11px;color:var(--mut);margin-top:8px}
 </style>
 </head>
 <body>
@@ -144,6 +154,7 @@ details.dd>summary{color:var(--blue);font-size:14px;cursor:pointer}
 <script>if (new URLSearchParams(location.search).has('share')) document.documentElement.classList.add('share');</script>
 <script src="pm/embed.js"></script>
 <script src="pm/rt.js?v=2"></script>
+<script src="pm/report.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const fmt = (v, d = 0) => v == null || isNaN(v) ? '—' : Number(v).toLocaleString('zh-TW', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -347,7 +358,15 @@ async function main() {
     ['mar', `融資增減 <small>${mLd ? md(mLd) : ''}</small>`, mL.finChg != null ? sg(mL.finChg, 1) + '億' : '—', `${mL.ratio != null ? `維持率 ${mL.ratio.toFixed(0)}%<br>` : ''}<span class="s2">融券 <span class="${cls(mL.shtChg)}">${sg(mL.shtChg)}張</span></span>`, sig.mar],
   ];
   let h = `<div class="grid">${tiles.map(([id, k, v, s, g]) => `<a class="tile" id="t-${id}" href="#${id}"><div class="k">${k}</div><div class="v">${pm(v)}</div><span class="badge ${g[1]}">${g[0]}</span><div class="s">${pm(s)}</div></a>`).join('')}</div>`;
-  h += `<div class="sum">📌 ${agree}<br><span class="mut">盤勢位置：</span>${above5 ? '站上' : '跌破'}5均（${fmt(ix.ma5)}），${above20 ? '站上' : '跌破'}月線（${fmt(ix.ma20)}）</div>`;
+  const R = window.pmReport ? (() => { try { return pmReport(J, KL); } catch (e) { console.warn(e); return null; } })() : null;
+  if (R) {
+    const dot = { up: '#ff5a5a', dn: '#2ecc71', mid: '#F0E442' };
+    h += `<div class="sum rep"><div class="rh ${R.tone}">🎯 ${R.head}</div>
+      <div class="rtags">${R.tags.map(t => `<span>${t}</span>`).join('')}</div>
+      <div class="ragree">📌 ${agree}</div>
+      ${R.secs.map(s => `<div class="rsec"><b>${s.t}</b>${s.items.map(([lv, tx]) => `<div class="ri"><i style="color:${dot[lv]}">◆</i>${tx}</div>`).join('')}</div>`).join('')}
+      <div class="rfoot">依《技術分析全攻略》頭頭高底底高、月線、第二隻腳原則自動判斷，僅供參考</div></div>`;
+  } else h += `<div class="sum">📌 ${agree}<br><span class="mut">盤勢位置：</span>${above5 ? '站上' : '跌破'}5均（${fmt(ix.ma5)}），${above20 ? '站上' : '跌破'}月線（${fmt(ix.ma20)}）</div>`;
 
   // 1. 指數（含均線扣抵）
   h += `<section id="idx"><h2>① 加權指數 ${tag(sig.idx[0], sig.idx[1])} <a class="kl" href="chart.html?s=TWII">K線</a></h2>
