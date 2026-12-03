@@ -98,6 +98,7 @@ main{max-width:760px;margin:0 auto;padding:10px}
 </main>
 <script src="pm/embed.js"></script>
 <script src="pm/rt.js?v=2"></script>
+<script src="pm/alert.js"></script>
 <script src="pm/wl.js?v=2"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -193,7 +194,7 @@ async function drawList() {
   $('#list').innerHTML = head + codes.map(code => {
     const o = K[code], inf = INFO.get(code), s = stat(code), b = barsOf(code);
     if (!o) return `<div class="card"><div class="hd"><span class="nm">${code}</span><button class="more" data-m="${code}">⋯</button></div><p class="mut">找不到K線資料</p></div>`;
-    return `<div class="card" id="c-${code}"><div class="hd"><div><a class="nm" href="chart.html?s=${code}">${esc(o.n)}<small>${code}</small></a>${inf?.[3] ? `<span class="ind" data-ind="${esc(inf[3])}" data-from="${code}" title="看同產業的股票">${esc(inf[3])}</span>` : ''}
+    return `<div class="card" id="c-${code}"><div class="hd"><div><a class="nm" href="chart.html?s=${code}">${esc(o.n)}<small>${code}</small></a>${inf?.[3] ? `<span class="ind" data-ind="${esc(inf[3])}" data-from="${code}" title="看同產業的股票">${esc(inf[3])}</span>` : ''}${ALERT.badge(code)}
       <div class="px ${cls(s.ch)}">${fmt(s.c, s.c >= 100 ? 1 : 2)}<small>${sg(s.ch, 2)}（${fmt(Math.abs(s.p), 2)}%）</small></div>
       <div class="meta"><span>量 ${fmt(s.v)} 張</span><span>${o.m || ''}</span><span>${s.live ? '<span class="live">● 即時</span>' : md(s.d) + ' 收盤'}</span></div>
       ${why?.get(code) ? (w => `<div class="why">頭 <b class="up">${w.head}</b>｜前底 <b class="dn">${w.low}</b>｜相似度 <b>${w.sim.toFixed(2)}</b></div>`)(why.get(code)) : ''}</div>
@@ -212,7 +213,7 @@ async function drawInd() {
   rows.sort((a, b) => ((b[k] ?? -1e9) - (a[k] ?? -1e9)) * (dir === -1 ? 1 : -1));
   const up = rows.filter(r => r.p > 0).length, dn = rows.filter(r => r.p < 0).length;
   $('#list').innerHTML = `<div class="indhd"><button id="indX">‹ 返回</button><b>🏷️ ${esc(IND)}</b><span class="mut">同產業 ${rows.length} 檔｜<span class="up">漲 ${up}</span>・<span class="dn">跌 ${dn}</span>｜${sortK === 'c' ? '依股價' : '依漲跌幅'}排序</span></div>`
-    + rows.map(r => `<div class="card${r.c === IND_FROM ? ' me' : ''}" id="c-${r.c}"><div class="hd"><div><a class="nm" href="chart.html?s=${r.c}">${esc(r.x[1])}<small>${r.c}</small></a>
+    + rows.map(r => `<div class="card${r.c === IND_FROM ? ' me' : ''}" id="c-${r.c}"><div class="hd"><div><a class="nm" href="chart.html?s=${r.c}">${esc(r.x[1])}<small>${r.c}</small></a>${ALERT.badge(r.c)}
       <div class="px ${cls(r.p)}">${r.px == null ? '—' : fmt(r.px, r.px >= 100 ? 1 : 2)}<small>${r.p == null ? '' : (r.p > 0 ? '▲' : r.p < 0 ? '▼' : '') + fmt(Math.abs(r.p), 2) + '%'}</small></div>
       <div class="meta" data-meta="${r.c}"><span>${esc(r.x[2] || '')}</span></div></div>
       <button class="more" data-m="${r.c}" aria-label="加入自選">⋯</button></div>
@@ -291,6 +292,8 @@ $('#list').onclick = e => {
   const ib = e.target.closest('[data-ind]');
   if (ib) { e.preventDefault(); return openInd(ib.dataset.ind, ib.dataset.from); }
   if (e.target.closest('#indX')) return closeInd();
+  const ab = e.target.closest('[data-al]');
+  if (ab) { e.preventDefault(); const c = ab.dataset.al; return WL.modal(`<h3>${esc(K[c]?.n || INFO.get(c)?.[1] || c)} ${c}</h3><p style="line-height:1.7;font-size:14px">${ALERT.text(c)}</p><div class="foot"><button id="cx">知道了</button></div>`, (m, close) => { m.querySelector('#cx').onclick = close; }); }
   const ob = e.target.closest('[data-o]');
   if (ob) {
     const g = WL.findG(grp); if (!g) return;
@@ -384,7 +387,7 @@ async function liveTick() {
   try { SIM = await (await fetch('pm/similar.json?t=' + Date.now())).json(); } catch {}
   if (new URLSearchParams(location.search).get('v') === 'sys') cat = 'sys';
   if (isSys() && !SIM?.patterns?.length) cat = null;
-  await WL.load(); redraw(); liveTick();
+  await Promise.all([WL.load(), ALERT.load()]); redraw(); liveTick();
   setInterval(liveTick, RT.every);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { WL.load().then(redraw); liveTick(); } });
 })();

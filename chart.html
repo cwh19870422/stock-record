@@ -33,6 +33,8 @@ main{max-width:900px;margin:0 auto;padding:10px}
 .pane .lbl{position:absolute;left:10px;top:4px;z-index:2;font-size:11px;color:var(--mut);pointer-events:none}
 .pane .lbl i{font-style:normal;margin-right:6px}
 #main{height:270px}
+.altxt{font-size:13px;line-height:1.6;margin:4px 0 0;background:#fbeee6;border:1px solid #e8b4b4;border-radius:8px;padding:5px 9px}
+.altxt:empty{display:none}
 .per{display:flex;gap:16px;align-items:center;margin:8px 4px 0}
 .per .act{margin-left:auto;display:flex;gap:6px}
 .per .act button{border:1px solid #c9b48a;border-bottom:1px solid #c9b48a;border-radius:99px;background:#fdf9f1;padding:3px 9px;font-size:13px;font-weight:600;white-space:nowrap}
@@ -85,6 +87,7 @@ details.box[open]>summary::before{content:'▼ '}
 </header>
 <main>
   <div class="head"><span class="n" id="name"></span><span class="c" id="close"></span><span id="chg" style="white-space:nowrap"></span><span id="live" style="font-size:12px"></span></div>
+  <div class="altxt" id="altxt"></div>
   <div class="per" id="per"><button data-p="d" class="on">日K</button><button data-p="w">週K</button><span class="act"><button id="simBtn" style="display:none">🔍 找相似走勢</button><button id="star" style="display:none">☆ 加入自選</button></span></div>
   <div class="info" id="info">載入中…</div>
   <div class="tg" id="tg">
@@ -94,6 +97,7 @@ details.box[open]>summary::before{content:'▼ '}
     <label><input type="checkbox" data-t="m10" checked>10日</label>
     <label><input type="checkbox" data-t="m20" checked>20日</label>
     <label><input type="checkbox" data-t="m60" checked>60日</label>
+    <label><input type="checkbox" data-t="al" checked>處置／注意</label>
   </div>
   <div class="pane mainp"><div id="main"></div><div id="wvOv"></div></div>
   <div class="ind" id="ind">
@@ -120,6 +124,7 @@ details.box[open]>summary::before{content:'▼ '}
 <script src="pm/embed.js"></script>
 <script src="pm/rt.js?v=2"></script>
 <script src="pm/wl.js"></script>
+<script src="pm/alert.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 let P = 2;
@@ -162,11 +167,15 @@ const charts = [], S = {};
 function mk(id, extra = {}) { const c = LightweightCharts.createChart($(id), { ...base, ...extra }); charts.push(c); return c; }
 const sub = { layout: { ...base.layout, attributionLogo: false }, timeScale: { visible: false, rightOffset: 0, fixRightEdge: true }, handleScroll: { ...base.handleScroll, mouseWheel: false }, rightPriceScale: { ...base.rightPriceScale, scaleMargins: { top: .12, bottom: .06 } } };
 const cMain = mk('#main', { rightPriceScale: { ...base.rightPriceScale, scaleMargins: { top: .08, bottom: .06 } } });
+const esc0 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const C_ = {};
 ['vol', 'kd', 'md', 'fi', 'it', 'dl'].forEach(k => C_[k] = mk('#c-' + k, sub));
 const line = (c, color, w = 1.5, st = 0) => c.addLineSeries({ color, lineWidth: w, lineStyle: st, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
 const BBC = '#e8891c';
 // 布林通道：上軌往下填淡橘、下軌往下用底色蓋掉 → 只剩通道內有顏色（要先加，才會在K棒後面）
+// 處置期間：整根淡紅底（放最底層）
+S.alp = cMain.addHistogramSeries({ priceScaleId: 'al', lastValueVisible: false, priceLineVisible: false, color: 'rgba(200,30,30,.10)' });
+cMain.priceScale('al').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
 S.bbU = cMain.addAreaSeries({ lineColor: BBC, lineWidth: 1, topColor: 'rgba(232,137,28,.13)', bottomColor: 'rgba(232,137,28,.13)', lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
 S.bbL = cMain.addAreaSeries({ lineColor: BBC, lineWidth: 1, topColor: '#fdf9f1', bottomColor: '#fdf9f1', lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
 S.bbM = line(cMain, BBC, 1, 2);
@@ -194,7 +203,7 @@ charts.forEach(c => c.timeScale().subscribeVisibleLogicalRangeChange(r => {
 
 let DATA, cur;
 // ---- 顯示開關（記在手機）----
-const TG = (() => { try { return { wv: false, bb: false, m5: true, m10: true, m20: true, m60: true, ...JSON.parse(localStorage.getItem('k-tg') || '{}') }; } catch { return { wv: false, bb: false, m5: true, m10: true, m20: true, m60: true }; } })();
+const TG = (() => { try { return { wv: false, bb: false, al: true, m5: true, m10: true, m20: true, m60: true, ...JSON.parse(localStorage.getItem('k-tg') || '{}') }; } catch { return { wv: false, bb: false, m5: true, m10: true, m20: true, m60: true }; } })();
 try { if (localStorage.getItem('k-waves') === '1' && !localStorage.getItem('k-tg')) TG.wv = true; } catch {}
 let WV = TG.wv;
 let PER = (() => { try { const v = localStorage.getItem('k-per'); return v === 'w' ? 'w' : 'd'; } catch { return 'd'; } })();
@@ -202,6 +211,7 @@ function applyTg() {
   document.querySelectorAll('#tg input').forEach(i => i.checked = !!TG[i.dataset.t]);
   ['m5', 'm10', 'm20', 'm60'].forEach(k => S[k].applyOptions({ visible: TG[k] }));
   [S.bbU, S.bbL, S.bbM].forEach(x => x.applyOptions({ visible: TG.bb }));
+  S.alp.applyOptions({ visible: TG.al !== false });
   WV = TG.wv; drawWaves();
 }
 $('#tg').addEventListener('change', e => {
@@ -315,6 +325,20 @@ async function show(id, keep = false, perChange = false) {
   S.candle.applyOptions({ priceFormat: { type: 'price', precision: prec, minMove: prec ? 0.01 : 1 } });
   [S.dif, S.sig, S.osc].forEach(x => x.applyOptions({ priceFormat: { type: 'price', precision: prec ? 2 : 0, minMove: prec ? 0.01 : 1 } }));
   S.candle.setData(B.map(b => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
+  // 處置／注意標示
+  await ALERT.load();
+  { const key = KEYF[PER], PP = ALERT.periods(it.id), NN = ALERT.notices(it.id), on = TG.al !== false;
+    const inP = t => PP.find(p => PER === 'd' ? p[0] <= t && t <= p[1] : key(p[0]) <= t && t <= key(p[1]));
+    S.alp.setData(B.map(b => inP(b[0]) ? { time: b[0], value: 1, color: inP(b[0])[2] === 2 ? 'rgba(200,30,30,.18)' : 'rgba(200,30,30,.10)' } : { time: b[0] }));
+    const T0 = new Set(B.map(b => b[0])), mk = new Map();
+    if (on) {
+      const TI = new Map(B.map((b, i) => [b[0], i])); let prevI = -9;
+      [...new Set(NN.map(key))].filter(t => T0.has(t)).sort().forEach(t => { const i = TI.get(t); mk.set(t + 'n', { time: t, position: 'belowBar', color: '#e8891c', shape: 'circle', size: .6, text: i - prevI > 1 ? '注' : '' }); prevI = i; });
+      PP.forEach(p => { const t = B.find(b => b[0] >= key(p[0]))?.[0]; if (t && t <= key(p[1])) mk.set(t + 'p', { time: t, position: 'aboveBar', color: '#c81e1e', shape: 'arrowDown', text: p[2] === 2 ? '二次處置' : '處置' }); });
+    }
+    S.candle.setMarkers([...mk.values()].sort((a, b) => a.time.localeCompare(b.time)));
+    $('#altxt').innerHTML = it.group === 'stock' ? ALERT.text(it.id) : '';
+  }
   drawWaves(B);
   const hasVol = V.some(v => v > 0);
   S.vol.setData(B.map((b, i) => hasVol ? { time: b[0], value: b[5], color: b[4] >= (i ? B[i - 1][4] : b[1]) ? '#c81e1e99' : '#15893a99' } : { time: b[0] }));
@@ -335,7 +359,7 @@ async function show(id, keep = false, perChange = false) {
   if (!keep || perChange || changed) charts.forEach(c => c.timeScale().setVisibleLogicalRange({ from, to: n - 1 }));
 
   const i = n - 1, ch = C[i] - C[i - 1], p = ch / C[i - 1] * 100, cl = ch >= 0 ? 'up' : 'dn';
-  $('#name').textContent = it.name; drawStar();
+  $('#name').innerHTML = esc0(it.name) + (it.group === 'stock' ? ALERT.badge(it.id) : ''); drawStar();
   $('#close').innerHTML = `<span class="${cl}">${fmt(C[i])}</span>`;
   $('#chg').innerHTML = `<span class="${cl}">${ch >= 0 ? '▲' : '▼'}${fmt(Math.abs(ch))}（${p.toFixed(2)}%）</span>`;
   const info = j => {

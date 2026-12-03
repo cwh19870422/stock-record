@@ -441,6 +441,7 @@ nav button.on{color:var(--navon);font-weight:700}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="pm/rt.js?v=2"></script>
+<script src="pm/alert.js"></script>
 <script>
 // ================= 基本設定 =================
 const DEF_SET={disc:0.28,min:20,bondTax:0,stopPct:5,targetPct:10,tags:["短線","波段","存股","題材","跟單"],
@@ -527,6 +528,7 @@ function start(u){
   let t='pre';try{t=localStorage.getItem('app-tab')||'pre'}catch(e){}
   if(!$('pg-'+t))t='pre'; go(t);
 }
+ALERT.load().then(()=>refresh());
 let rT; function refresh(){clearTimeout(rT);rT=setTimeout(()=>{renderReasons('buy');renderReasons('sell');calcBuy();calcSell();renderSellHolds();if($('pg-view').style.display!=='none')renderView();if($('pg-note').style.display!=='none')renderNotes()},30)}
 
 // 寫入：買賣紀錄 + 排入新聞佇列
@@ -865,7 +867,7 @@ function renderView(){
   const V=$('viewList');
   if(view==='hold'){
     V.innerHTML=H.length?H.map(h=>`<div class="item">
-      <div class="nm">${h.code} ${esc(info(h.code).name)}</div><div class="meta">${qtyTxt(h.shares)}・總成本 ${fmt(h.cost)}${h.cp!=null?'・'+cpName(h.code)+' '+fmtP(h.cp):''}</div>
+      <div class="nm">${h.code} ${esc(info(h.code).name)}${ALERT.badge(h.code)}</div>${ALERT.status(h.code).p?`<div class="meta" style="color:#c81e1e">${ALERT.text(h.code).split('<br>')[0].replace('需預收款券','賣出需預收股票')}</div>`:''}<div class="meta">${qtyTxt(h.shares)}・總成本 ${fmt(h.cost)}${h.cp!=null?'・'+cpName(h.code)+' '+fmtP(h.cp):''}</div>
       <div class="cpl"><div><span>${new Set(h.lots.map(l=>l.buy.price)).size>1?'買進均價':'買進價'}</span><b>${fmtP(+(h.lots.reduce((a,l)=>a+l.buy.price*l.left,0)/h.shares).toFixed(2))}</b></div><div style="text-align:right">${h.upl!=null?`<span>損益 ${h.pct.toFixed(2)}%</span><b class="${cls(h.upl)}">${sgn(h.upl)}</b>`:'<span>損益</span><b style="color:var(--sub);font-size:15px">無收盤價</b>'}</div></div>
       ${slHtml(h)}
       <div class="expand" data-k="L${h.code}" onclick="tog(this)">▾ ${h.lots.length} 批買進明細</div>
