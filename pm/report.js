@@ -34,8 +34,11 @@
     let above = 0; for (let i = L; i > L - 30; i--) { if (C[i] >= ma(C, 20, i)) above++; else break; }
     let below = 0; for (let i = L; i > L - 30; i--) { if (C[i] < ma(C, 20, i)) below++; else break; }
     let low = 0; for (let k = 1; k <= 5; k++) { if (C[L - 20 + k] < C[L]) low++; else break; } // 接下來幾天要扣掉的價比現在低 → 持平即翻揚
+    const ded = []; for (let k = 0; k < 5; k++) if (C[L - 19 + k] != null) ded.push(C[L - 19 + k]); // 接下來每天要扣掉的收盤價
+    let blk = 0; for (let i = L; i > L - 10; i--) { if (B[i][4] < B[i][1]) blk++; else break; }      // 連續黑 K
+    const topBlack = L > 0 && B[L][1] > C[L - 1] && C[L] < C[L - 1] && C[L] < B[L][1];          // 開高走低收黑（止漲黑 K）
     const p = C[L - 1] ? (C[L] / C[L - 1] - 1) * 100 : 0;
-    return { C, L, c: C[L], p, m5, m20, up20: m20 > m20p, above, below, dedLow: low, tr: trend(B) };
+    return { C, L, c: C[L], p, m5, m20, up20: m20 > m20p, above, below, dedLow: low, ded, blk, topBlack, hi: B[L][2], tr: trend(B) };
   }
   function streak(arr) { // 由最後一天往前，連續同號天數
     let n = 0, s = 0;
@@ -52,7 +55,7 @@
     const fi = streak(F.map(x => x.fi)), it = F.at(-1)?.it, tot = F.at(-1)?.tot;
     const fu = Fut.at(-1), fuMaxShort = fu && fu.net <= Math.min(...Fut.slice(-10).map(x => x.net));
     const mg = M.at(-1);
-    const nk = Object.keys(J.night || {}).sort().at(-1), nt = nk ? J.night[nk] : null;
+    const nks = Object.keys(J.night || {}).sort(), nk = nks.at(-1), nt = nk ? J.night[nk] : null, nPrev = nks.length > 1 ? J.night[nks.at(-2)] : null;
 
     // ---- 定調 ----
     let head, tags, tone;
@@ -73,10 +76,13 @@
     // ---- 趨勢與月線 ----
     const s1 = [];
     s1.push([X.c >= X.m20 ? 'up' : 'dn', `加權 ${f0(X.c)}（${sg(X.p, 2)}%）${X.c >= X.m20 ? `站上月線 ${f0(X.m20)}，連 ${X.above} 天` : `跌破月線 ${f0(X.m20)}，連 ${X.below} 天`}`]);
-    s1.push([X.up20 ? 'up' : 'mid', X.up20 ? '月線已翻揚向上，20MA 轉為支撐' : X.dedLow ? `月線仍下彎，但接下來 ${X.dedLow} 天扣抵低，守住 ${f0(X.c)} 附近即翻揚` : '月線下彎，扣抵仍高，壓力未解']);
+    s1.push([X.up20 ? 'up' : 'mid', `${X.up20 ? '月線已翻揚向上，20MA 轉為支撐' : '月線仍下彎'}；接下來扣抵：${X.ded.map(f0).join(' → ')}（收盤高於當天扣抵值，月線才會往上）`]);
+    if (X.topBlack) s1.push(['dn', `開高走低收黑（止漲黑 K），盤中高點 ${f0(X.hi)}；漲多回檔屬正常，看能否守住月線`]);
+    if (X.blk >= 2) s1.push(['dn', `已連續 ${X.blk} 根黑 K，空方力道仍在，要修正規劃`]);
     const trTxt = { 多頭: '頭頭高、底底高 → 多頭', 空頭: X.c >= X.m20 ? '頭頭低、底底低 → 空頭強彈（站上月線不等於多頭）' : '頭頭低、底底低 → 空頭', 盤整: T.brokeHigh ? '已突破前高，等拉回底底高才確認多頭' : '頭底高低不一致 → 盤整' }[T.t];
     s1.push([T.t === '多頭' ? 'up' : T.t === '空頭' ? 'dn' : 'mid', `趨勢：${trTxt}${T.h1 ? `；前高 ${f0(T.brokeHigh ? Math.max(T.h1.v, T.h0?.v || 0) : T.h1.v)}` : ''}${T.l1 ? `、最近底 ${f0(T.l1.v)}${T.brokeLow ? '（已跌破）' : ''}` : ''}`]);
-    if (nt) s1.push([nt.ch > 0 ? 'up' : nt.ch < 0 ? 'dn' : 'mid', `夜盤 ${f0(nt.c)}（${sg(nt.ch)} 點）${nt.ch > 0 ? '，今天開高機率高' : nt.ch < 0 ? '，今天開低機率高' : ''}`]);
+    if (nt) { const vn = nPrev ? nt.c - nPrev.c : null;
+      s1.push([nt.ch > 0 ? 'up' : nt.ch < 0 ? 'dn' : 'mid', `夜盤 ${f0(nt.c)}：比昨天日盤 ${sg(nt.ch)} 點${vn != null ? `、比前一晚夜盤 ${sg(vn)} 點` : ''}${nt.ch > 0 ? '，開盤偏高' : nt.ch < 0 ? '，開盤偏低' : ''}；開高不一定漲、開低不一定跌，重點看收盤` ]); }
 
     // ---- 籌碼 ----
     const s2 = [];
@@ -91,6 +97,8 @@
       const Y = idxInfo(it2.bars);
       s3.push([Y.p >= 0 && Y.c >= Y.m20 ? 'up' : Y.c < Y.m20 ? 'dn' : 'mid', `${nm} ${sg(Y.p, 2)}%，${Y.c >= Y.m20 ? '站上' : '跌破'}月線，${Y.tr.t === '多頭' ? '多頭' : Y.tr.brokeHigh ? '過前高、等底底高' : Y.tr.t === '空頭' ? (Y.c >= Y.m20 ? '空頭反彈' : '空頭') : '盤整'}`]);
     }
+    const pos = X.c < X.m20 ? '資金 3 成以下，以觀望為主' : T.t === '多頭' ? '資金可到 6～8 成，順勢操作' : '資金 4～5 成，日線以短線為主、嚴守停損；波段單等收盤確認再進場';
+    s1.push(['mid', `部位控管：${pos}`]);
     return { head, tone, tags, secs: [{ t: '📈 趨勢與月線', items: s1 }, { t: '🔍 籌碼驗證', items: s2 }, { t: '🌏 美股四大指數', items: s3 }] };
   }
   g.pmReport = report;
