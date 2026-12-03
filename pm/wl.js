@@ -108,14 +108,16 @@ window.WL = (() => {
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
   // ---- 共用彈出視窗（不使用瀏覽器 alert／prompt）----
-  const css = `.wlm{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-.wlm .bx{background:#17243d;border:1px solid #26375a;border-radius:16px 16px 0 0;width:100%;max-width:520px;max-height:80vh;overflow:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom));color:#e8eef8}
-.wlm h3{margin:0 0 10px;font-size:17px}.wlm .cat{color:#93a3bf;font-size:13px;margin:12px 0 4px}
-.wlm label{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #22314f;font-size:15px}
-.wlm input[type=checkbox]{width:20px;height:20px;accent-color:#F0E442}
-.wlm input[type=text]{flex:1;background:#0f1a2e;color:#e8eef8;border:1px solid #26375a;border-radius:8px;padding:8px;font-size:16px;min-width:0}
-.wlm .row{display:flex;gap:8px;margin-top:8px}.wlm button{background:#26375a;color:#e8eef8;border:0;border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer}
-.wlm button.pri{background:#F0E442;color:#1a1a1a;font-weight:700}.wlm button.del{background:transparent;color:#ff7a7a;padding:6px 8px}
+  const css = `.wlm{position:fixed;inset:0;background:rgba(43,33,24,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.wlm .bx{background:#fdf9f1;border:1px solid #e2d4bc;border-radius:16px 16px 0 0;width:100%;max-width:520px;max-height:80vh;overflow:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom));color:#2b2118}
+.wlm h3{margin:0 0 10px;font-size:17px;color:#2b2118}.wlm .cat{color:#5c4a36;font-size:14px;font-weight:700;margin:14px 0 4px;padding:6px 8px;background:#efe5d3;border-radius:8px}
+.wlm label{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #ece1cd;font-size:15px;color:#2b2118}
+.wlm .mut{color:#8a7862}
+.wlm input[type=checkbox]{width:20px;height:20px;accent-color:#8b6a42}
+.wlm input[type=text]{flex:1;background:#fff;color:#2b2118;border:1px solid #d9c8aa;border-radius:8px;padding:8px;font-size:16px;min-width:0}
+.wlm .row{display:flex;gap:8px;margin-top:8px}.wlm button{background:#efe5d3;color:#2b2118;border:1px solid #e2d4bc;border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer}
+.wlm button.pri{background:#8b6a42;color:#fff;border-color:#8b6a42;font-weight:700}.wlm button:disabled{opacity:.5}
+.wlm button.del{background:transparent;border:0;color:#c81e1e;padding:6px 8px}
 .wlm .foot{display:flex;gap:8px;margin-top:14px}.wlm .foot button{flex:1}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   function modal(html, onMount) {
@@ -126,7 +128,7 @@ window.WL = (() => {
   // 加入／移出分類（可多選，也可直接新增分類）
   function pick(code, name, done) {
     let sel = new Set(groupsOf(code));
-    const body = () => data.cats.map(c => `<div class="cat">📁 ${esc(c.name)}</div>${c.groups.map(g => `<label><input type="checkbox" data-g="${g.id}"${sel.has(g.id) ? ' checked' : ''}>${esc(g.name)}<span style="margin-left:auto;color:#93a3bf;font-size:12px">${g.codes.length} 檔</span></label>`).join('')}
+    const body = () => data.cats.map(c => `<div class="cat">📁 ${esc(c.name)}</div>${c.groups.map(g => `<label><input type="checkbox" data-g="${g.id}"${sel.has(g.id) ? ' checked' : ''}>${esc(g.name)}<span style="margin-left:auto;color:#8a7862;font-size:12px">${g.codes.length} 檔</span></label>`).join('')}
       <div class="row"><input type="text" placeholder="在「${esc(c.name)}」新增分類" data-new="${c.id}"><button data-add="${c.id}">新增</button></div>`).join('');
     modal(`<h3>☆ ${esc(name)} 加入自選</h3><div id="wlb">${body()}</div>
       <div class="foot"><button id="wlc">取消</button><button class="pri" id="wlo">完成</button></div>`, (m, close) => {
