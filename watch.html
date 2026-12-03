@@ -58,6 +58,10 @@ main{max-width:760px;margin:0 auto;padding:10px}
 .orow.flash{background:#f6e7c8;transition:background .4s}
 .empty{text-align:center;color:var(--mut);padding:40px 10px;line-height:1.9}
 .card .ind{cursor:pointer}
+.card.me{border:2px solid #8b6a42;background:#f6ecd8}
+.lz{display:block;aspect-ratio:340/150;margin-top:4px;border-radius:8px;background:linear-gradient(90deg,#f3e9d8,#fbf5ea,#f3e9d8);background-size:200% 100%;animation:lzs 1.2s linear infinite}
+.lz.ok{background:none;animation:none;aspect-ratio:auto}
+@keyframes lzs{to{background-position:-200% 0}}
 .indhd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fdf9f1;border:1px solid #8b6a42;border-radius:12px;padding:8px 10px;margin-bottom:10px;font-size:14px}
 .indhd button{background:#8b6a42;color:#fff;border:0;border-radius:99px;padding:4px 12px 4px 9px;font-size:14px;font-weight:700;cursor:pointer}
 .indhd b{font-size:16px;color:#1f7fa8}
@@ -208,7 +212,27 @@ async function drawInd() {
   rows.sort((a, b) => ((b[k] ?? -1e9) - (a[k] ?? -1e9)) * (dir === -1 ? 1 : -1));
   const up = rows.filter(r => r.p > 0).length, dn = rows.filter(r => r.p < 0).length;
   $('#list').innerHTML = `<div class="indhd"><button id="indX">‹ 返回</button><b>🏷️ ${esc(IND)}</b><span class="mut">同產業 ${rows.length} 檔｜<span class="up">漲 ${up}</span>・<span class="dn">跌 ${dn}</span>｜${sortK === 'c' ? '依股價' : '依漲跌幅'}排序</span></div>`
-    + rows.map(r => `<a class="irow${r.c === IND_FROM ? ' me' : ''}" href="chart.html?s=${r.c}"><span class="nm2">${esc(r.x[1])}<small>${r.c}</small></span><span class="mk">${esc(r.x[2] || '')}</span><span class="px ${cls(r.p)}">${r.px == null ? '—' : fmt(r.px, r.px >= 100 ? 1 : 2)}</span><span class="pc ${cls(r.p)}">${r.p == null ? '—' : (r.p > 0 ? '+' : '') + fmt(r.p, 2) + '%'}</span></a>`).join('');
+    + rows.map(r => `<div class="card${r.c === IND_FROM ? ' me' : ''}" id="c-${r.c}"><div class="hd"><div><a class="nm" href="chart.html?s=${r.c}">${esc(r.x[1])}<small>${r.c}</small></a>
+      <div class="px ${cls(r.p)}">${r.px == null ? '—' : fmt(r.px, r.px >= 100 ? 1 : 2)}<small>${r.p == null ? '' : (r.p > 0 ? '▲' : r.p < 0 ? '▼' : '') + fmt(Math.abs(r.p), 2) + '%'}</small></div>
+      <div class="meta" data-meta="${r.c}"><span>${esc(r.x[2] || '')}</span></div></div>
+      <button class="more" data-m="${r.c}" aria-label="加入自選">⋯</button></div>
+      <a href="chart.html?s=${r.c}" class="lz" data-lz="${r.c}"></a></div>`).join('');
+  lazyK();
+}
+// 同產業卡片很多：捲到附近才載入K線
+let LZO = null;
+function lazyK() {
+  LZO?.disconnect();
+  LZO = new IntersectionObserver(es => es.forEach(async en => {
+    if (!en.isIntersecting) return;
+    const el = en.target, c = el.dataset.lz; LZO.unobserve(el);
+    await getK(c); const b = barsOf(c), st = stat(c);
+    if (!el.isConnected) return;
+    el.classList.add('ok'); el.innerHTML = b?.length ? minik(b) : '<p class="mut" style="padding:20px 0;text-align:center">找不到K線資料</p>';
+    const m = document.querySelector(`[data-meta="${c}"]`);
+    if (m && st.d) m.innerHTML = `<span>量 ${fmt(st.v)} 張</span><span>${esc(INFO.get(c)?.[2] || '')}</span><span>${st.live ? '<span class="live">● 即時</span>' : md(st.d) + ' 收盤'}</span>`;
+  }), { rootMargin: '600px 0px' });
+  document.querySelectorAll('[data-lz]').forEach(el => LZO.observe(el));
 }
 function openInd(name, from) {
   IND = name; IND_FROM = from; ordMode = false;
@@ -279,7 +303,7 @@ $('#list').onclick = e => {
   }
   const b = e.target.closest('[data-m]'); if (!b) return;
   const code = b.dataset.m, n = K[code]?.n || code;
-  if (isSys()) return WL.pick(code, n, () => {});
+  if (isSys() || IND) return WL.pick(code, n, () => {});
   WL.modal(`<h3>${esc(n)} ${code}</h3>
     <div class="row"><button class="pri" id="mv" style="flex:1">加入／移到其他分類…</button></div>
     <div class="row"><button class="del" id="rm" style="flex:1;border:1px solid #e8b4b4">從「${esc(WL.findG(grp)?.name)}」移除</button></div>
@@ -351,7 +375,7 @@ async function liveTick() {
     Object.assign(RTQ, Q);
     const t = Object.values(Q)[0]?.t;
     $('#live').innerHTML = t ? `<span style="color:#c81e1e">●</span> 盤中即時 ${RT.hhmmss(t)}` : '';
-    if (!ordMode) drawList();
+    if (!ordMode && !IND) drawList();
   } catch {}
 }
 (async () => {
