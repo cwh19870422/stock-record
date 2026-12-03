@@ -131,16 +131,16 @@ details.dd>summary{color:var(--blue);font-size:14px;cursor:pointer}
   #app>.sec{break-inside:avoid;display:inline-block;width:100%;vertical-align:top}
   #app>:not(.sec){column-span:all}
 }
-.rep .rh{font-size:16px;font-weight:800;line-height:1.45;margin-bottom:8px}
-.rep .rh.up{color:#ff8a8a} .rep .rh.dn{color:#5fd68a} .rep .rh.mid{color:#F0E442}
+.sum.rep{background:#FBF7EE;border:2px solid #8B5E34;color:#2b2015}
+.rep .rh{font-size:16px;font-weight:800;line-height:1.45;margin-bottom:8px;color:#6B3A0E}
 .rep .rtags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.rep .rtags span{border:1px solid #3a4a6a;background:#0f1a2e;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:700}
-.rep .ragree{font-size:13px;margin-bottom:6px}
-.rep .rsec{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
-.rep .rsec>b{display:block;font-size:14px;margin-bottom:3px}
-.rep .ri{font-size:13px;line-height:1.5;padding-left:16px;text-indent:-16px;margin:2px 0}
+.rep .rtags span{background:#8B5E34;color:#fff;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:700}
+.rep .ragree{font-size:13px;margin-bottom:6px;color:#2b2015}
+.rep .rsec{border-top:1px solid #E3D5BF;padding-top:6px;margin-top:6px}
+.rep .rsec>b{display:block;font-size:14px;margin-bottom:3px;color:#6B3A0E}
+.rep .ri{font-size:13px;line-height:1.5;padding-left:16px;text-indent:-16px;margin:2px 0;color:#2b2015}
 .rep .ri i{font-style:normal;margin-right:4px}
-.rep .rfoot{font-size:11px;color:var(--mut);margin-top:8px}
+.rep .rfoot{font-size:11px;color:#8a7a66;margin-top:8px}
 </style>
 </head>
 <body>
@@ -360,7 +360,7 @@ async function main() {
   let h = `<div class="grid">${tiles.map(([id, k, v, s, g]) => `<a class="tile" id="t-${id}" href="#${id}"><div class="k">${k}</div><div class="v">${pm(v)}</div><span class="badge ${g[1]}">${g[0]}</span><div class="s">${pm(s)}</div></a>`).join('')}</div>`;
   const R = window.pmReport ? (() => { try { return pmReport(J, KL); } catch (e) { console.warn(e); return null; } })() : null;
   if (R) {
-    const dot = { up: '#ff5a5a', dn: '#2ecc71', mid: '#F0E442' };
+    const dot = { up: '#C0392B', dn: '#1E8449', mid: '#B7950B' };
     h += `<div class="sum rep"><div class="rh ${R.tone}">🎯 ${R.head}</div>
       <div class="rtags">${R.tags.map(t => `<span>${t}</span>`).join('')}</div>
       <div class="ragree">📌 ${agree}</div>
