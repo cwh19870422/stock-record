@@ -35,6 +35,9 @@ main{max-width:900px;margin:0 auto;padding:10px}
 #main{height:270px}
 .altxt{font-size:13px;line-height:1.6;margin:4px 0 0;background:#fbeee6;border:1px solid #e8b4b4;border-radius:8px;padding:5px 9px}
 .altxt:empty{display:none}
+.alm{position:absolute;inset:0;pointer-events:none;z-index:3}
+.alm i{position:absolute;width:0;height:0;border-style:solid;border-color:transparent;transform:translateX(-50%)}
+.allg{font-size:12px;font-weight:600;margin-left:8px}
 .per{display:flex;gap:16px;align-items:center;margin:8px 4px 0}
 .per .act{margin-left:auto;display:flex;gap:6px}
 .per .act button{border:1px solid #c9b48a;border-bottom:1px solid #c9b48a;border-radius:99px;background:#fdf9f1;padding:3px 9px;font-size:13px;font-weight:600;white-space:nowrap}
@@ -173,9 +176,6 @@ const C_ = {};
 const line = (c, color, w = 1.5, st = 0) => c.addLineSeries({ color, lineWidth: w, lineStyle: st, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
 const BBC = '#e8891c';
 // 布林通道：上軌往下填淡橘、下軌往下用底色蓋掉 → 只剩通道內有顏色（要先加，才會在K棒後面）
-// 處置期間：整根淡紅底（放最底層）
-S.alp = cMain.addHistogramSeries({ priceScaleId: 'al', lastValueVisible: false, priceLineVisible: false, color: 'rgba(200,30,30,.10)' });
-cMain.priceScale('al').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
 S.bbU = cMain.addAreaSeries({ lineColor: BBC, lineWidth: 1, topColor: 'rgba(232,137,28,.13)', bottomColor: 'rgba(232,137,28,.13)', lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
 S.bbL = cMain.addAreaSeries({ lineColor: BBC, lineWidth: 1, topColor: '#fdf9f1', bottomColor: '#fdf9f1', lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
 S.bbM = line(cMain, BBC, 1, 2);
@@ -211,7 +211,6 @@ function applyTg() {
   document.querySelectorAll('#tg input').forEach(i => i.checked = !!TG[i.dataset.t]);
   ['m5', 'm10', 'm20', 'm60'].forEach(k => S[k].applyOptions({ visible: TG[k] }));
   [S.bbU, S.bbL, S.bbM].forEach(x => x.applyOptions({ visible: TG.bb }));
-  S.alp.applyOptions({ visible: TG.al !== false });
   WV = TG.wv; drawWaves();
 }
 $('#tg').addEventListener('change', e => {
@@ -250,6 +249,19 @@ function placeWaves() {
     return `<b class="${w.t === 'H' ? 'h' : 'l'}" style="left:${ox + x}px;top:${oy + y}px">${w.t === 'H' ? '頭' : '底'}</b>`;
   }).join('');
 }
+// 成交量下方三角形
+let ALM = [];
+function drawAlm() {
+  const box = $('#c-vol'); let ov = box.querySelector('.alm');
+  if (!ov) { ov = document.createElement('div'); ov.className = 'alm'; box.appendChild(ov); }
+  if (!ALM.length) { ov.innerHTML = ''; return; }
+  const ts = C_.vol.timeScale(), W = box.clientWidth - 64, sp = Math.max(6, Math.min(12, (ts.options().barSpacing || 6) * .95));
+  ov.innerHTML = ALM.map(a => { const x = ts.timeToCoordinate(a.t); if (x == null || x < 0 || x > W) return '';
+    const tri = (c, y) => `<i style="left:${x}px;bottom:${y}px;border-width:0 ${sp / 2}px ${sp * .9}px;border-bottom-color:${c}"></i>`;
+    return (a.p ? tri('#c23fd6', 2) : '') + (a.n ? tri('#3cc35a', a.p ? sp * .9 + 4 : 2) : ''); }).join('');
+}
+C_.vol.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(drawAlm));
+new ResizeObserver(() => requestAnimationFrame(drawAlm)).observe($('#c-vol'));
 const ser = (T, v) => T.map((t, i) => v[i] == null || isNaN(v[i]) ? { time: t } : { time: t, value: v[i] });
 
 // ---- 日K → 週K／月K ----
@@ -325,18 +337,13 @@ async function show(id, keep = false, perChange = false) {
   S.candle.applyOptions({ priceFormat: { type: 'price', precision: prec, minMove: prec ? 0.01 : 1 } });
   [S.dif, S.sig, S.osc].forEach(x => x.applyOptions({ priceFormat: { type: 'price', precision: prec ? 2 : 0, minMove: prec ? 0.01 : 1 } }));
   S.candle.setData(B.map(b => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
-  // 處置／注意標示
+  // 處置／注意標示：成交量下方的三角形（紫＝處置中、綠＝注意股）
   await ALERT.load();
-  { const key = KEYF[PER], PP = ALERT.periods(it.id), NN = ALERT.notices(it.id), on = TG.al !== false;
-    const inP = t => PP.find(p => PER === 'd' ? p[0] <= t && t <= p[1] : key(p[0]) <= t && t <= key(p[1]));
-    S.alp.setData(B.map(b => inP(b[0]) ? { time: b[0], value: 1, color: inP(b[0])[2] === 2 ? 'rgba(200,30,30,.18)' : 'rgba(200,30,30,.10)' } : { time: b[0] }));
-    const T0 = new Set(B.map(b => b[0])), mk = new Map();
-    if (on) {
-      const TI = new Map(B.map((b, i) => [b[0], i])); let prevI = -9;
-      [...new Set(NN.map(key))].filter(t => T0.has(t)).sort().forEach(t => { const i = TI.get(t); mk.set(t + 'n', { time: t, position: 'belowBar', color: '#e8891c', shape: 'circle', size: .6, text: i - prevI > 1 ? '注' : '' }); prevI = i; });
-      PP.forEach(p => { const t = B.find(b => b[0] >= key(p[0]))?.[0]; if (t && t <= key(p[1])) mk.set(t + 'p', { time: t, position: 'aboveBar', color: '#c81e1e', shape: 'arrowDown', text: p[2] === 2 ? '二次處置' : '處置' }); });
-    }
-    S.candle.setMarkers([...mk.values()].sort((a, b) => a.time.localeCompare(b.time)));
+  { const key = KEYF[PER], PP = ALERT.periods(it.id), NN = new Set(ALERT.notices(it.id).map(key));
+    const inP = t => PP.some(p => PER === 'd' ? p[0] <= t && t <= p[1] : key(p[0]) <= t && t <= key(p[1]));
+    ALM = TG.al === false || it.group !== 'stock' ? [] : B.map(b => ({ t: b[0], p: inP(b[0]), n: NN.has(b[0]) })).filter(x => x.p || x.n);
+    C_.vol.priceScale('right').applyOptions({ scaleMargins: { top: .12, bottom: ALM.length ? .2 : .04 } });
+    drawAlm();
     $('#altxt').innerHTML = it.group === 'stock' ? ALERT.text(it.id) : '';
   }
   drawWaves(B);
@@ -370,7 +377,7 @@ async function show(id, keep = false, perChange = false) {
     const bb = TG.bb ? `<br><span class="ma" style="color:${BBC}">上軌 ${fmt(BB.u[j])}${arw(BB.u[j], BB.u[j - 1])}　中軌 ${fmt(BB.m[j])}${arw(BB.m[j], BB.m[j - 1])}　下軌 ${fmt(BB.l[j])}${arw(BB.l[j], BB.l[j - 1])}</span>` : '';
     $('#info').innerHTML = `<b>${PER === 'm' ? c[0].slice(0, 7) : PER === 'w' ? c[0] + ' 週' : c[0]}</b>　開 <b class="${cc(c[1])}">${fmt(c[1])}</b>　高 <b class="${cc(c[2])}">${fmt(c[2])}</b>　低 <b class="${cc(c[3])}">${fmt(c[3])}</b>　收 <b class="${dc}">${fmt(c[4])}</b>${ma ? '<br>' + ma : ''}${bb}`;
     const pv = j ? V[j - 1] : null;
-    $('#h-vol').innerHTML = `成交量 ${hasVol ? Math.round(V[j]).toLocaleString('zh-TW') : '—'}${hasVol ? arw(V[j], pv) : ''}`;
+    $('#h-vol').innerHTML = `成交量 ${hasVol ? Math.round(V[j]).toLocaleString('zh-TW') : '—'}${hasVol ? arw(V[j], pv) : ''}${ALM.length ? (a => `<span class="allg">${a?.p ? '<b style="color:#c23fd6">處置中</b> ' : ''}${a?.n ? '<b style="color:#2e9e4a">注意股</b> ' : ''}<span style="color:#c23fd6">▲</span>處置 <span style="color:#3cc35a">▲</span>注意</span>`)(ALM.find(x => x.t === B[j][0])) : ''}`;
     $('#h-kd').innerHTML = `<span style="color:${KC}">K ${fmt(K.k[j], 2)}${arw(K.k[j], K.k[j - 1])}</span>　<span style="color:${DC}">D ${fmt(K.d[j], 2)}${arw(K.d[j], K.d[j - 1])}</span>`;
     $('#h-md').innerHTML = `<span style="color:${DIFC}">DIF ${fmt(M.dif[j])}${arw(M.dif[j], M.dif[j - 1])}</span>　<span style="color:${SIGC}">MACD ${fmt(M.sig[j])}${arw(M.sig[j], M.sig[j - 1])}</span>　<span class="${sgnC(M.osc[j])}">OSC ${fmt(M.osc[j])}${arw(M.osc[j], M.osc[j - 1])}</span>`;
     const f = F?.[j];
