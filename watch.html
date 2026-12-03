@@ -77,7 +77,7 @@ main{max-width:760px;margin:0 auto;padding:10px}
   <div class="grps" id="grps"></div>
 </header>
 <main>
-  <div class="bar" id="sort"><span class="mut" style="font-size:13px">排序</span><button data-k="none" class="on">加入順序</button><button data-k="p">漲跌幅</button><button data-k="c">股價</button><button data-k="v">成交量</button><button class="ord" id="ordBtn">↕ 調整順序</button></div>
+  <div class="bar" id="sort"><span class="mut" style="font-size:13px">排序</span><button data-k="p">幅度</button><button data-k="c">股價</button><button data-k="v">數量</button><button class="ord" id="ordBtn">↕ 調整順序</button></div>
   <div id="list"></div>
 </main>
 <script src="pm/embed.js"></script>
@@ -193,7 +193,7 @@ function drawOrder(g) {
 }
 $('#ordBtn').onclick = () => {
   ordMode = !ordMode; ordFlash = null;
-  if (ordMode && sortK !== 'none') { sortK = 'none'; sortDir = -1; $('#sort').querySelectorAll('button[data-k]').forEach(x => { x.textContent = x.textContent.replace(/[↓↑]/g, ''); x.classList.toggle('on', x.dataset.k === 'none'); }); }
+  if (ordMode && sortK !== 'none') { sortK = 'none'; sortDir = -1; paintSort(); }
   drawList();
 };
 
@@ -208,12 +208,17 @@ $('#grps').onclick = e => {
   if (b.dataset.addgrp != null) return ask('新增分類', '例如：等回後買上漲', v => { const g = WL.addGroup(cat, v); grp = g.id; redraw(); });
   grp = b.dataset.g; ordMode = false; redraw();
 };
+function paintSort() {
+  $('#sort').querySelectorAll('button[data-k]').forEach(x => { const on = x.dataset.k === sortK; x.classList.toggle('on', on); x.textContent = x.textContent.replace(/[↓↑]/g, '') + (on ? (sortDir === -1 ? '↓' : '↑') : ''); });
+}
 $('#sort').onclick = e => {
   const b = e.target.closest('button[data-k]'); if (!b) return;
   ordMode = false;
-  if (b.dataset.k === sortK && sortK !== 'none') sortDir *= -1; else { sortK = b.dataset.k; sortDir = -1; }
-  $('#sort').querySelectorAll('button[data-k]').forEach(x => { x.classList.toggle('on', x === b); x.textContent = x.textContent.replace(/[↓↑]/g, '') + (x === b && sortK !== 'none' ? (sortDir === -1 ? '↓' : '↑') : ''); });
-  drawList();
+  // 點一次由大到小↓、再點由小到大↑、第三次取消（回到自己調的順序）
+  if (b.dataset.k !== sortK) { sortK = b.dataset.k; sortDir = -1; }
+  else if (sortDir === -1) sortDir = 1;
+  else { sortK = 'none'; sortDir = -1; }
+  paintSort(); drawList();
 };
 $('#list').onclick = e => {
   const ob = e.target.closest('[data-o]');
