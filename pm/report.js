@@ -37,8 +37,12 @@
     const ded = []; for (let k = 0; k < 5; k++) if (C[L - 19 + k] != null) ded.push(C[L - 19 + k]); // 接下來每天要扣掉的收盤價
     let blk = 0; for (let i = L; i > L - 10; i--) { if (B[i][4] < B[i][1]) blk++; else break; }      // 連續黑 K
     const topBlack = L > 0 && B[L][1] > C[L - 1] && C[L] < C[L - 1] && C[L] < B[L][1];          // 開高走低收黑（止漲黑 K）
+    const m10 = ma(C, 10, L), m60 = ma(C, 60, L);
+    const four = m5 > m10 && m10 > m20 && m20 > m60 ? 'bull' : m5 < m10 && m10 < m20 && m20 < m60 ? 'bear' : 'mix';
+    const c3 = C.slice(L - 2), boxHi = Math.max(...B.slice(L - 2).map(b => b[2])), boxLo = Math.min(...B.slice(L - 2).map(b => b[3]));
+    const flat3 = (Math.max(...c3) / Math.min(...c3) - 1) < 0.015;                         // 連三根收盤差不到 1.5%＝橫盤
     const p = C[L - 1] ? (C[L] / C[L - 1] - 1) * 100 : 0;
-    return { C, L, c: C[L], p, m5, m20, up20: m20 > m20p, above, below, dedLow: low, ded, blk, topBlack, hi: B[L][2], tr: trend(B) };
+    return { C, L, c: C[L], p, m5, m20, up20: m20 > m20p, above, below, dedLow: low, ded, blk, m10, m60, four, flat3, boxHi, boxLo, topBlack, hi: B[L][2], tr: trend(B) };
   }
   function streak(arr) { // 由最後一天往前，連續同號天數
     let n = 0, s = 0;
@@ -65,6 +69,9 @@
     } else if (T.t === '多頭') {
       head = '多頭格局（頭頭高、底底高），順勢做多，拉回不破前底續抱'; tone = 'up';
       tags = ['順勢做多', '拉回找買點', `跌破底 ${f0(T.l1.v)} 減碼`];
+    } else if (X.up20 && (X.p <= -1.5 || X.topBlack)) {
+      head = `月線已翻揚，但昨天${X.p <= -1.5 ? `長黑 ${X.p.toFixed(2)}%` : '止漲黑 K'}：先看能否守住月線 ${f0(X.m20)}，守住等第二隻腳，跌破轉保守`; tone = 'mid';
+      tags = [`守月線 ${f0(X.m20)}`, '等第二隻腳再進場', (J.margin[days.at(-1)]?.sht || 0) >= 150000 ? '嚴禁放空防軋空' : '不追高不搶反彈'];
     } else if (X.up20) {
       head = `站上月線 ${X.above} 天、月線翻揚：準備做多，鎖定底部多頭股／回後買`; tone = 'up';
       tags = ['準備做多微幅加碼', '鎖定底部多頭／回後買', '守月線等二腳'];
@@ -77,17 +84,22 @@
     const s1 = [];
     s1.push([X.c >= X.m20 ? 'up' : 'dn', `加權 ${f0(X.c)}（${sg(X.p, 2)}%）${X.c >= X.m20 ? `站上月線 ${f0(X.m20)}，連 ${X.above} 天` : `跌破月線 ${f0(X.m20)}，連 ${X.below} 天`}`]);
     s1.push([X.up20 ? 'up' : 'mid', `${X.up20 ? '月線已翻揚向上，20MA 轉為支撐' : '月線仍下彎'}；接下來扣抵：${X.ded.map(f0).join(' → ')}（收盤高於當天扣抵值，月線才會往上）`]);
+    if (X.flat3 && X.c >= X.m20) s1.push(['mid', `連三根 K 線橫盤（以盤代跌）：突破橫盤高點 ${f0(X.boxHi)} 即短多確認；跌破 5 日線 ${f0(X.m5)} 則等第二隻腳`]);
+    s1.push([X.four === 'bull' ? 'up' : X.four === 'bear' ? 'dn' : 'mid', `均線：${X.four === 'bull' ? '5／10／20／60 四線多排，可做長多' : X.four === 'bear' ? '四線空排，反彈都算空頭反彈' : '尚未四線多排，總資金勿放太大'}${X.c < X.m60 ? `；上方季線 ${f0(X.m60)} 是壓力` : `；站上季線 ${f0(X.m60)}`}`]);
+    if (X.up20 && X.ded.length >= 3 && X.ded.slice(0, 3).some(v => v > X.c)) s1.push(['mid', '未來幾天扣抵值往上，股價必須同步上漲、拉開與扣抵區的距離，月線才不會再下彎']);
     if (X.topBlack) s1.push(['dn', `開高走低收黑（止漲黑 K），盤中高點 ${f0(X.hi)}；漲多回檔屬正常，看能否守住月線`]);
     if (X.blk >= 2) s1.push(['dn', `已連續 ${X.blk} 根黑 K，空方力道仍在，要修正規劃`]);
     const trTxt = { 多頭: '頭頭高、底底高 → 多頭', 空頭: X.c >= X.m20 ? '頭頭低、底底低 → 空頭強彈（站上月線不等於多頭）' : '頭頭低、底底低 → 空頭', 盤整: T.brokeHigh ? '已突破前高，等拉回底底高才確認多頭' : '頭底高低不一致 → 盤整' }[T.t];
     s1.push([T.t === '多頭' ? 'up' : T.t === '空頭' ? 'dn' : 'mid', `趨勢：${trTxt}${T.h1 ? `；前高 ${f0(T.brokeHigh ? Math.max(T.h1.v, T.h0?.v || 0) : T.h1.v)}` : ''}${T.l1 ? `、最近底 ${f0(T.l1.v)}${T.brokeLow ? '（已跌破）' : ''}` : ''}`]);
     if (nt) { const vn = nPrev ? nt.c - nPrev.c : null;
-      s1.push([nt.ch > 0 ? 'up' : nt.ch < 0 ? 'dn' : 'mid', `夜盤 ${f0(nt.c)}：比昨天日盤 ${sg(nt.ch)} 點${vn != null ? `、比前一晚夜盤 ${sg(vn)} 點` : ''}${nt.ch > 0 ? '，開盤偏高' : nt.ch < 0 ? '，開盤偏低' : ''}；開高不一定漲、開低不一定跌，重點看收盤` ]); }
+      s1.push([nt.ch > 0 ? 'up' : nt.ch < 0 ? 'dn' : 'mid', `夜盤 ${f0(nt.c)}：比昨天日盤 ${sg(nt.ch)} 點${vn != null ? `、比前一晚夜盤 ${sg(vn)} 點` : ''}${Math.abs(nt.ch) < 50 ? '，開盤在平盤附近' : nt.ch > 0 ? '，開盤偏高' : '，開盤偏低'}；開高不一定漲、開低不一定跌，重點看收盤` ]); }
 
     // ---- 籌碼 ----
     const s2 = [];
     if (F.length) s2.push([fi.s > 0 ? 'up' : 'dn', `外資${fi.s > 0 ? '連買' : '連賣'} ${fi.n} 天（${sg(F.at(-1).fi, 0)} 億）${fi.s > 0 ? (fi.n >= 3 ? '，已達「連 3 買」真歸隊' : `，再 ${3 - fi.n} 天才算真歸隊`) : ''}；投信 ${sg(it, 0)} 億、三大法人合計 ${sg(tot, 0)} 億`]);
+    const f1 = F.at(-1); if (f1 && f1.fi > 0 && f1.it > 0 && f1.dl > 0) s2.push(['up', '三大法人齊買（外資、投信、自營都買超）']);
     if (fu) s2.push([fu.chg > 0 ? 'up' : 'dn', `外資期貨淨${fu.net < 0 ? '空單' : '多單'} ${(Math.abs(fu.net) / 1e4).toFixed(2)} 萬口（${fu.chg > 0 ? '減少' : '增加'} ${f0(Math.abs(fu.chg))} 口）${fu.net < 0 && fuMaxShort ? '，空單刷近 10 日新高，短線防震盪' : ''}`]);
+    if (mg?.sht >= 150000) s2.push(['up', `融券餘額 ${(mg.sht / 1e4).toFixed(2)} 萬張偏高：嚴禁放空，股價橫盤後翻頭向上易引爆軋空`]);
     if (mg) s2.push([mg.finChg < 0 ? 'up' : 'mid', `融資 ${sg(mg.finChg, 1)} 億${mg.ratio ? `、維持率 ${mg.ratio.toFixed(0)}%` : ''}；${mg.finChg < 0 ? '散戶退場、籌碼乾淨' : '散戶開始進場，留意追價'}`]);
 
     // ---- 美股 ----
@@ -97,7 +109,7 @@
       const Y = idxInfo(it2.bars);
       s3.push([Y.p >= 0 && Y.c >= Y.m20 ? 'up' : Y.c < Y.m20 ? 'dn' : 'mid', `${nm} ${sg(Y.p, 2)}%，${Y.c >= Y.m20 ? '站上' : '跌破'}月線，${Y.tr.t === '多頭' ? '多頭' : Y.tr.brokeHigh ? '過前高、等底底高' : Y.tr.t === '空頭' ? (Y.c >= Y.m20 ? '空頭反彈' : '空頭') : '盤整'}`]);
     }
-    const pos = X.c < X.m20 ? '資金 3 成以下，以觀望為主' : T.t === '多頭' ? '資金可到 6～8 成，順勢操作' : '資金 4～5 成，日線以短線為主、嚴守停損；波段單等收盤確認再進場';
+    const pos = X.c < X.m20 ? '資金 3 成以下，以觀望為主' : T.t === '多頭' && X.four === 'bull' ? '資金可到 6～8 成，順勢操作' : '資金 4～5 成，大盤未四線多排前總資金勿放太大；短多股守 5 日線、長多股要四線多排；波段單等收盤確認再進場';
     s1.push(['mid', `部位控管：${pos}`]);
     return { head, tone, tags, secs: [{ t: '📈 趨勢與月線', items: s1 }, { t: '🔍 籌碼驗證', items: s2 }, { t: '🌏 美股四大指數', items: s3 }] };
   }
