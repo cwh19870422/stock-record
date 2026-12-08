@@ -106,6 +106,10 @@ details.more summary{font-size:13px;color:var(--accent);cursor:pointer;padding:4
 .lots{margin-top:6px}
 .rg{display:flex;gap:6px;overflow-x:auto}.rg button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 0;font-size:14px;color:var(--sub);cursor:pointer;white-space:nowrap;min-width:52px}.rg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .qd{display:flex;gap:6px;margin-top:6px}.qd button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;font-size:13px;color:var(--accent);cursor:pointer}
+.tc{margin:8px -4px 2px}
+.tc .tcs{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--line)}
+.tc .tcl{font-size:12px;color:var(--sub);text-align:center;padding:30px 0;background:var(--accent2);border-radius:10px}
+.tcb{display:block;margin:6px auto 0;background:var(--card);border:1px solid var(--accent);color:var(--accent);border-radius:99px;padding:5px 16px;font-size:13px;font-weight:700;cursor:pointer}
 .hdays{font-size:12px;font-weight:600;color:var(--accent);background:var(--accent2);border-radius:6px;padding:1px 7px;margin-left:auto;white-space:nowrap}
 .acts{display:flex;gap:16px;margin-top:8px}
 .acts button{border:0;background:none;color:#a8967c;font-size:12px;cursor:pointer;padding:0}
@@ -755,6 +759,70 @@ function realPx(r){
     <div><span>賣出價</span><b>${fmtP(r.sell.price)} <small class="rq">× ${qtyTxt(r.sell.shares)}</small></b></div>
     <div style="text-align:right"><span>損益 ${r.pct.toFixed(2)}%</span><b class="${cls(r.pl)}">${sgn(r.pl)}</b></div></div>`;
 }
+// ---- 已實現：個股＋加權指數 簡易K線圖（買進前5天～賣出當天），可存成照片 ----
+const KC={};let TWIIB=null;
+const getKB=c=>KC[c]||(KC[c]=fetch(`k/${c}.json?d=${new Date().toISOString().slice(0,10)}`).then(r=>r.ok?r.json():null).then(o=>o?.b||null).catch(()=>null));
+const getTW=()=>TWIIB||(TWIIB=fetch(`pm/kline.json?d=${new Date().toISOString().slice(0,10)}`).then(r=>r.json()).then(o=>o.items.find(x=>x.id==='TWII')?.bars||null).catch(()=>null));
+function tcSvg(B,o){
+  const w=o.w,h=o.h,pl=8,pr=58,pt=16,pb=22,n=B.length,cw=(w-pl-pr)/n,UP='#c81e1e',DN='#15893a';
+  const hi=Math.max(...B.map(b=>b[2])),lo=Math.min(...B.map(b=>b[3])),pad=(hi-lo)*.1||hi*.01,H=hi+pad,L=lo-pad;
+  const y=v=>o.y0+pt+(H-v)/(H-L)*(h-pt-pb),x=i=>pl+cw*i+cw/2;
+  let s='';
+  for(let k=0;k<=3;k++){const v=L+(H-L)*k/3;s+=`<line x1="${pl}" x2="${w-pr+4}" y1="${y(v)}" y2="${y(v)}" stroke="#ece1cd"/><text x="${w-pr+8}" y="${y(v)+4}" font-size="11" fill="#8a7862">${v>=10000?Math.round(v).toLocaleString():v>=100?Math.round(v):v.toFixed(2)}</text>`}
+  B.forEach((b,i)=>{const c=b[4]>=b[1]?UP:DN,X=x(i),bw=Math.max(2,Math.min(26,cw*.62)),t=Math.min(y(b[1]),y(b[4])),hh=Math.max(1.5,Math.abs(y(b[1])-y(b[4])));
+    s+=`<line x1="${X}" x2="${X}" y1="${y(b[2])}" y2="${y(b[3])}" stroke="${c}" stroke-width="1.3"/><rect x="${X-bw/2}" y="${t}" width="${bw}" height="${hh}" fill="${c}"/>`});
+  (o.marks||[]).forEach(m=>{const i=B.findIndex(b=>b[0]>=m.d);if(i<0)return;const X=x(i),Y=m.buy?y(B[i][3])+16:y(B[i][2])-16;
+    s+=`<rect x="${X-15}" y="${Y-10}" width="30" height="19" rx="9" fill="${m.buy?UP:DN}"/><text x="${X}" y="${Y+4}" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">${m.buy?'買':'賣'}</text>`});
+  const lab=[0,...(o.marks||[]).map(m=>B.findIndex(b=>b[0]>=m.d)).filter(i=>i>=0),n-1];
+  [...new Set(lab)].forEach(i=>s+=`<text x="${x(i)}" y="${o.y0+h-5}" font-size="11" fill="#8a7862" text-anchor="middle">${B[i][0].slice(5).replace('-','/')}</text>`);
+  return s;
+}
+async function tcBuild(r){
+  const [S0,T0]=await Promise.all([getKB(r.sell.code),getTW()]);
+  if(!S0?.length)return null;
+  const sd=r.sell.date.slice(0,10),bds=[...new Set(r.matches.map(m=>m.buy.date.slice(0,10)))].sort();
+  const i1=S0.findLastIndex(b=>b[0]<=sd),ib=S0.findIndex(b=>b[0]>=bds[0]);
+  if(i1<0||ib<0)return null;
+  const S=S0.slice(Math.max(0,ib-5),i1+1);if(S.length<2)return null;
+  const T=(T0||[]).filter(b=>b[0]>=S[0][0]&&b[0]<=S.at(-1)[0]);
+  const marks=[...bds.map(d=>({d,buy:1})),{d:sd,buy:0}];
+  const sh=r.matches.reduce((a,m)=>a+m.shares,0)||1,bp=r.matches.reduce((a,m)=>a+m.buy.price*m.shares,0)/sh;
+  const tb=T.find(b=>b[0]>=bds[0]),tp=tb&&T.length?(T.at(-1)[4]/tb[4]-1)*100:null;
+  const W=540,H=T.length>1?640:400,UP='#c81e1e',DN='#15893a',pc=v=>`${v>=0?'+':''}${v.toFixed(2)}%`;
+  const nm=`${esc(info(r.sell.code).name)} ${r.sell.code}`,md=d=>d.slice(5).replace('-','/');
+  const sub=`${bds.length>1?md(bds[0])+' 起分 '+bds.length+' 批買':md(bds[0])+' 買'} ${fmtP(+bp.toFixed(2))} → ${md(sd)} 賣 ${fmtP(r.sell.price)}`;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif"><rect width="${W}" height="${H}" fill="#fdf9f1"/>
+   <g transform="translate(18,0)"><text x="0" y="36" font-size="22" font-weight="800" fill="#2b2118">${nm}</text>
+   <text x="0" y="62" font-size="14" fill="#8a7862">${sub}　<tspan font-weight="700" fill="${r.pct>=0?UP:DN}">${pc(r.pct)}</tspan></text>
+   ${tcSvg(S,{w:504,h:300,y0:72,marks})}`;
+  if(T.length>1)s+=`<text x="0" y="404" font-size="14" font-weight="700" fill="#2b2118">加權指數　<tspan fill="${tp>=0?UP:DN}">${tp==null?'':pc(tp)}</tspan></text>${tcSvg(T,{w:504,h:210,y0:412})}`;
+  s+=`</g></svg>`;
+  return {svg:s,W,H,name:`${r.sell.code}_${sd}`};
+}
+let TCO=null;
+function lazyTC(R){
+  TCO?.disconnect();const M=Object.fromEntries(R.map(r=>[r.sell.id,r]));
+  TCO=new IntersectionObserver(es=>es.forEach(async en=>{
+    if(!en.isIntersecting)return;const el=en.target;TCO.unobserve(el);
+    const r=M[el.dataset.tc];if(!r)return;el.innerHTML='<div class="tcl">K線圖載入中…</div>';
+    const o=await tcBuild(r);
+    if(!o){el.innerHTML='';return}
+    el.innerHTML=`${o.svg.replace('<svg ','<svg class="tcs" ')}<button class="tcb" onclick="tcSave('${r.sell.id}')">📷 存成照片</button>`;
+  }),{rootMargin:'500px 0px'});
+  document.querySelectorAll('[data-tc]').forEach(el=>TCO.observe(el));
+}
+async function tcSave(id){
+  const r=compute().realized.find(x=>x.sell.id===id);if(!r)return;
+  const o=await tcBuild(r);if(!o)return;
+  const img=new Image(),url=URL.createObjectURL(new Blob([o.svg],{type:'image/svg+xml'}));
+  await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=url});
+  const c=document.createElement('canvas'),sc=2;c.width=o.W*sc;c.height=o.H*sc;
+  const g=c.getContext('2d');g.scale(sc,sc);g.drawImage(img,0,0);URL.revokeObjectURL(url);
+  const blob=await new Promise(ok=>c.toBlob(ok,'image/png'));
+  const file=new File([blob],`${o.name}.png`,{type:'image/png'});
+  if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
 // 已實現卡片的當日盤勢：各買進日＋賣出日（同一天就合併）
 function realMkt(r){
   const days={};
@@ -881,12 +949,14 @@ function renderView(){
     V.innerHTML=R.length?[...R].reverse().map(r=>`<div class="item">
       <div class="nm">${r.sell.code} ${esc(info(r.sell.code).name)}${holdDays(r)}</div><div class="meta">${dt(r.sell.date)} 賣${r.sell.daytrade?'・當沖':''}</div>
       ${realPx(r)}
+      <div class="tc" data-tc="${r.sell.id}"></div>
       ${whyHtml(r)}
       ${realMkt(r)}
       <div class="expand" data-k="M${r.sell.id}" onclick="tog(this)">▾ 對應的買進批次（先進先出）</div>
       <div class="lots" style="display:none">${r.matches.map(m=>`<div class="lot" style="flex-direction:column"><div style="display:flex;justify-content:space-between;gap:8px"><span>${dt(m.buy.date)} 買 @${fmtP(m.buy.price)}・${qtyTxt(m.shares)}・持有${m.days}天</span><span class="${cls(m.pl)}">${sgn(m.pl)}</span></div>${rtxt(m.buy)?`<div style="color:var(--ink);margin-top:3px">💬 ${esc(rtxt(m.buy))}</div>`:''}</div>`).join('')}
       <div class="lot"><span>手續費＋證交稅</span><span>${fmt(r.fee+r.tax)}</span></div></div>
       <div class="acts"><button onclick="editBuyWhy('${r.sell.id}')">✎ 修改買進原因</button><button onclick="openEdit('s','${r.sell.id}')">✎ 修改這筆賣出</button><button onclick="askDel('s','${r.sell.id}')">刪除</button></div></div>`).join(''):'<div class="empty">沒有符合的紀錄</div>';
+    lazyTC(R);
   }else{
     const rmap=Object.fromEntries(realized.map(r=>[r.sell.id,r]));
     const list=[...DB.buys.map(b=>({k:'b',o:b})),...DB.sells.map(s=>({k:'s',o:s}))]
