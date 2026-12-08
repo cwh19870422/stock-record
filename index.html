@@ -765,10 +765,14 @@ const getKB=c=>KC[c]||(KC[c]=fetch(`k/${c}.json?d=${new Date().toISOString().sli
 const getTW=()=>TWIIB||(TWIIB=fetch(`pm/kline.json?d=${new Date().toISOString().slice(0,10)}`).then(r=>r.json()).then(o=>o.items.find(x=>x.id==='TWII')?.bars||null).catch(()=>null));
 function tcSvg(B,o){
   const w=o.w,h=o.h,pl=8,pr=58,pt=16,pb=22,n=B.length,cw=(w-pl-pr)/n,UP='#c81e1e',DN='#15893a';
-  const hi=Math.max(...B.map(b=>b[2])),lo=Math.min(...B.map(b=>b[3])),pad=(hi-lo)*.1||hi*.01,H=hi+pad,L=lo-pad;
+  let hi=Math.max(...B.map(b=>b[2])),lo=Math.min(...B.map(b=>b[3]));(o.lines||[]).forEach(l=>{hi=Math.max(hi,l.p);lo=Math.min(lo,l.p)});
+  const pad=(hi-lo)*.1||hi*.01,H=hi+pad,L=lo-pad;
   const y=v=>o.y0+pt+(H-v)/(H-L)*(h-pt-pb),x=i=>pl+cw*i+cw/2;
   let s='';
-  for(let k=0;k<=3;k++){const v=L+(H-L)*k/3;s+=`<line x1="${pl}" x2="${w-pr+4}" y1="${y(v)}" y2="${y(v)}" stroke="#ece1cd"/><text x="${w-pr+8}" y="${y(v)+4}" font-size="11" fill="#8a7862">${v>=10000?Math.round(v).toLocaleString():v>=100?Math.round(v):v.toFixed(2)}</text>`}
+  for(let k=0;k<=3;k++){const v=L+(H-L)*k/3;s+=`<line x1="${pl}" x2="${w-pr+4}" y1="${y(v)}" y2="${y(v)}" stroke="#ece1cd"/><text x="${w-pr+8}" y="${y(v)+4}" font-size="11" fill="#b3a38c">${v>=10000?Math.round(v).toLocaleString():v>=100?Math.round(v):v.toFixed(2)}</text>`}
+  // 買賣價橫虛線＋右側價格標籤（太近時錯開）
+  let lastY=-99;(o.lines||[]).slice().sort((a,b)=>b.p-a.p).forEach(l=>{const Y=y(l.p),c=l.buy?UP:DN;let ty=Y;if(ty-lastY<21)ty=lastY+21;lastY=ty;
+    s+=`<line x1="${pl}" x2="${w-pr+2}" y1="${Y}" y2="${Y}" stroke="${c}" stroke-width="1.5" stroke-dasharray="5 4"/><rect x="${w-pr+2}" y="${ty-10}" width="${pr+6}" height="20" rx="4" fill="${c}"/><text x="${w-pr/2+5}" y="${ty+4.5}" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">${l.buy?'買':'賣'} ${fmtP(l.p)}</text>`});
   B.forEach((b,i)=>{const c=b[4]>=b[1]?UP:DN,X=x(i),bw=Math.max(2,Math.min(26,cw*.62)),t=Math.min(y(b[1]),y(b[4])),hh=Math.max(1.5,Math.abs(y(b[1])-y(b[4])));
     s+=`<line x1="${X}" x2="${X}" y1="${y(b[2])}" y2="${y(b[3])}" stroke="${c}" stroke-width="1.3"/><rect x="${X-bw/2}" y="${t}" width="${bw}" height="${hh}" fill="${c}"/>`});
   (o.marks||[]).forEach(m=>{const i=B.findIndex(b=>b[0]>=m.d);if(i<0)return;const X=x(i),Y=m.buy?y(B[i][3])+16:y(B[i][2])-16;
@@ -788,14 +792,22 @@ async function tcBuild(r){
   const marks=[...bds.map(d=>({d,buy:1})),{d:sd,buy:0}];
   const sh=r.matches.reduce((a,m)=>a+m.shares,0)||1,bp=r.matches.reduce((a,m)=>a+m.buy.price*m.shares,0)/sh;
   const tb=T.find(b=>b[0]>=bds[0]),tp=tb&&T.length?(T.at(-1)[4]/tb[4]-1)*100:null;
-  const W=540,H=T.length>1?640:400,UP='#c81e1e',DN='#15893a',pc=v=>`${v>=0?'+':''}${v.toFixed(2)}%`;
-  const nm=`${esc(info(r.sell.code).name)} ${r.sell.code}`,md=d=>d.slice(5).replace('-','/');
-  const sub=`${bds.length>1?md(bds[0])+' 起分 '+bds.length+' 批買':md(bds[0])+' 買'} ${fmtP(+bp.toFixed(2))} → ${md(sd)} 賣 ${fmtP(r.sell.price)}`;
+  const W=540,UP='#c81e1e',DN='#15893a',pc=v=>`${v>=0?'+':''}${v.toFixed(2)}%`;
+  const nm=`${esc(info(r.sell.code).name)} ${r.sell.code}`,md=d=>d.slice(5).replace('-','/'),wk=d=>'日一二三四五六'[new Date(d+'T00:00:00Z').getUTCDay()];
+  const hd=r.matches.map(m=>m.days),h0=Math.min(...hd),h1=Math.max(...hd),hold=h0===h1?(h0?h0+' 天':'當天'):h0+'～'+h1+' 天';
+  // 日期膠囊：買進（分批時最多列 2 批，其餘寫「等 N 批」）、賣出、持有天數
+  const caps=[];
+  const bl=bds.length<=2?bds.map(d=>`買進 ${md(d)}（${wk(d)}）`):[`買進 ${md(bds[0])} 起 ${bds.length} 批`];
+  bl.forEach(t=>caps.push([t,'#fbe3e0',UP]));caps.push([`賣出 ${md(sd)}（${wk(sd)}）`,'#e2f0e3',DN]);
+  let cx=0,cy=48,capS='';
+  caps.forEach(([t,bg,c])=>{const cw2=t.length*13+18;if(cx+cw2>504){cx=0;cy+=32}capS+=`<rect x="${cx}" y="${cy}" width="${cw2}" height="26" rx="13" fill="${bg}"/><text x="${cx+cw2/2}" y="${cy+18}" font-size="13" font-weight="700" fill="${c}" text-anchor="middle">${t}</text>`;cx+=cw2+8});
+  const ht=`持有 ${hold}`;if(cx+ht.length*13>504){cx=0;cy+=32}capS+=`<text x="${cx+2}" y="${cy+18}" font-size="13" fill="#8a7862">${ht}</text>`;
+  const y0=cy+36,H=T.length>1?y0+300+266:y0+310;
+  const lines=[...new Set(r.matches.map(m=>m.buy.price))].map(p=>({p,buy:1})).concat([{p:r.sell.price,buy:0}]);
   let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="-apple-system,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif"><rect width="${W}" height="${H}" fill="#fdf9f1"/>
-   <g transform="translate(18,0)"><text x="0" y="36" font-size="22" font-weight="800" fill="#2b2118">${nm}</text>
-   <text x="0" y="62" font-size="14" fill="#8a7862">${sub}　<tspan font-weight="700" fill="${r.pct>=0?UP:DN}">${pc(r.pct)}</tspan></text>
-   ${tcSvg(S,{w:504,h:300,y0:72,marks})}`;
-  if(T.length>1)s+=`<text x="0" y="404" font-size="14" font-weight="700" fill="#2b2118">加權指數　<tspan fill="${tp>=0?UP:DN}">${tp==null?'':pc(tp)}</tspan></text>${tcSvg(T,{w:504,h:210,y0:412})}`;
+   <g transform="translate(18,0)"><text x="0" y="34" font-size="22" font-weight="800" fill="#2b2118">${nm}</text><text x="504" y="34" font-size="22" font-weight="800" fill="${r.pct>=0?UP:DN}" text-anchor="end">${pc(r.pct)}</text>
+   ${capS}${tcSvg(S,{w:504,h:300,y0,marks,lines})}`;
+  if(T.length>1)s+=`<text x="0" y="${y0+330}" font-size="14" font-weight="700" fill="#2b2118">加權指數　<tspan fill="${tp>=0?UP:DN}">${tp==null?'':pc(tp)}</tspan></text>${tcSvg(T,{w:504,h:210,y0:y0+338})}`;
   s+=`</g></svg>`;
   return {svg:s,W,H,name:`${r.sell.code}_${sd}`};
 }
@@ -951,7 +963,6 @@ function renderView(){
       ${realPx(r)}
       <div class="tc" data-tc="${r.sell.id}"></div>
       ${whyHtml(r)}
-      ${realMkt(r)}
       <div class="expand" data-k="M${r.sell.id}" onclick="tog(this)">▾ 對應的買進批次（先進先出）</div>
       <div class="lots" style="display:none">${r.matches.map(m=>`<div class="lot" style="flex-direction:column"><div style="display:flex;justify-content:space-between;gap:8px"><span>${dt(m.buy.date)} 買 @${fmtP(m.buy.price)}・${qtyTxt(m.shares)}・持有${m.days}天</span><span class="${cls(m.pl)}">${sgn(m.pl)}</span></div>${rtxt(m.buy)?`<div style="color:var(--ink);margin-top:3px">💬 ${esc(rtxt(m.buy))}</div>`:''}</div>`).join('')}
       <div class="lot"><span>手續費＋證交稅</span><span>${fmt(r.fee+r.tax)}</span></div></div>
