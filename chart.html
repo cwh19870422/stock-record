@@ -161,14 +161,14 @@ const base = {
   layout: { background: { color: 'transparent' }, textColor: '#8a7862', fontSize: 11 },
   grid: { vertLines: { color: '#ece1cd' }, horzLines: { color: '#ece1cd' } },
   rightPriceScale: { borderColor: '#e2d4bc', minimumWidth: 64 },
-  timeScale: { borderColor: '#e2d4bc', rightOffset: 0, fixRightEdge: true },
+  timeScale: { borderColor: '#e2d4bc', rightOffset: 0, fixLeftEdge: true, fixRightEdge: true },
   crosshair: { mode: 0 },
   handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
   localization: { locale: 'zh-TW', dateFormat: 'yyyy/MM/dd' },
 };
 const charts = [], S = {};
 function mk(id, extra = {}) { const c = LightweightCharts.createChart($(id), { ...base, ...extra }); charts.push(c); return c; }
-const sub = { layout: { ...base.layout, attributionLogo: false }, timeScale: { visible: false, rightOffset: 0, fixRightEdge: true }, handleScroll: { ...base.handleScroll, mouseWheel: false }, rightPriceScale: { ...base.rightPriceScale, scaleMargins: { top: .12, bottom: .06 } } };
+const sub = { layout: { ...base.layout, attributionLogo: false }, timeScale: { visible: false, rightOffset: 0, fixLeftEdge: true, fixRightEdge: true }, handleScroll: { ...base.handleScroll, mouseWheel: false }, rightPriceScale: { ...base.rightPriceScale, scaleMargins: { top: .12, bottom: .06 } } };
 const cMain = mk('#main', { rightPriceScale: { ...base.rightPriceScale, scaleMargins: { top: .08, bottom: .06 } } });
 const esc0 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const C_ = {};
@@ -195,6 +195,11 @@ S.fi = hist(C_.fi); S.it = hist(C_.it); S.dl = hist(C_.dl); S.dh = line(C_.dl, '
 [S.fi, S.it, S.dl].forEach(x => x.applyOptions({ base: 0 }));
 
 // 全部圖同步捲動／縮放
+// 預設顯示範圍；頁面在隱藏狀態（寬度 0）載入時圖會被壓扁，顯示出來後重新套用
+let DEFR = null, lastW = 0;
+function applyDefR() { if (DEFR && $('#main').clientWidth > 0) charts.forEach(c => c.timeScale().setVisibleLogicalRange(DEFR)); }
+new ResizeObserver(() => { const w = $('#main').clientWidth; if (w > 0 && lastW === 0) { requestAnimationFrame(applyDefR); setTimeout(applyDefR, 120); setTimeout(applyDefR, 400); } lastW = w; }).observe($('#main'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) requestAnimationFrame(() => { if ($('#main').clientWidth > 0 && !cMain.timeScale().getVisibleLogicalRange()) applyDefR(); }); });
 let syncing = false;
 charts.forEach(c => c.timeScale().subscribeVisibleLogicalRangeChange(r => {
   if (syncing || !r) return; syncing = true;
@@ -363,7 +368,7 @@ async function show(id, keep = false, perChange = false) {
   const naTxt = it.group !== 'stock' ? '只有個股有三大法人資料' : F ? '' : '法人資料建立中，每天收盤後更新';
   ['fi', 'it', 'dl'].forEach(k => na(k, naTxt));
   const n = B.length, show0 = { d: 90, w: 80, m: 60 }[PER], from = Math.max(0, n - show0);
-  if (!keep || perChange || changed) charts.forEach(c => c.timeScale().setVisibleLogicalRange({ from, to: n - 1 }));
+  if (!keep || perChange || changed) { DEFR = { from, to: n - 1 }; applyDefR(); }
 
   const i = n - 1, ch = C[i] - C[i - 1], p = ch / C[i - 1] * 100, cl = ch >= 0 ? 'up' : 'dn';
   $('#name').innerHTML = esc0(it.name) + (it.group === 'stock' ? ALERT.badge(it.id) : ''); drawStar();
