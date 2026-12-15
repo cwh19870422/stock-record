@@ -41,8 +41,15 @@
     const four = m5 > m10 && m10 > m20 && m20 > m60 ? 'bull' : m5 < m10 && m10 < m20 && m20 < m60 ? 'bear' : 'mix';
     const c3 = C.slice(L - 2), boxHi = Math.max(...B.slice(L - 2).map(b => b[2])), boxLo = Math.min(...B.slice(L - 2).map(b => b[3]));
     const flat3 = (Math.max(...c3) / Math.min(...c3) - 1) < 0.015;                         // 連三根收盤差不到 1.5%＝橫盤
+    const body = i => Math.abs(B[i][4] - B[i][1]), rng = i => (B[i][2] - B[i][3]) || 1, blackK = i => B[i][4] < B[i][1];
+    const pct = i => C[i - 1] ? (C[i] / C[i - 1] - 1) * 100 : 0;
+    const star = i => body(i) / rng(i) < 0.35 || body(i) / C[i] < 0.004;                       // 十字／小實體變盤線
+    const longBlack = i => blackK(i) && (pct(i) <= -1.5 || body(i) / C[i] >= 0.012);
+    const oneStarTwoYin = L >= 2 && longBlack(L - 2) && star(L - 1) && blackK(L) && C[L] < C[L - 1];   // 一星二陰：止跌失敗
+    const harami = L >= 1 && longBlack(L - 1) && B[L][2] <= B[L - 1][2] && B[L][3] >= B[L - 1][3];      // 母子懷抱
+    const morningStar = L >= 2 && longBlack(L - 2) && star(L - 1) && !blackK(L) && C[L] >= (B[L - 2][1] + B[L - 2][4]) / 2;
     const p = C[L - 1] ? (C[L] / C[L - 1] - 1) * 100 : 0;
-    return { C, L, c: C[L], p, m5, m20, up20: m20 > m20p, above, below, dedLow: low, ded, blk, m10, m60, four, flat3, boxHi, boxLo, topBlack, hi: B[L][2], tr: trend(B) };
+    return { C, L, c: C[L], p, m5, m20, up20: m20 > m20p, above, below, dedLow: low, ded, blk, oneStarTwoYin, harami, harBlack: harami && blackK(L), morningStar, m10, m60, four, flat3, boxHi, boxLo, topBlack, hi: B[L][2], tr: trend(B) };
   }
   function streak(arr) { // 由最後一天往前，連續同號天數
     let n = 0, s = 0;
@@ -50,6 +57,16 @@
     return { n, s };
   }
 
+  function settleInfo() { // 台指期結算（每月第三個週三）、美股四巫日（3/6/9/12 月第三個週五）
+    const now = new Date(Date.now() + 8 * 3600e3), y = now.getUTCFullYear(), m = now.getUTCMonth();
+    const nth = (wd, n) => { const d = new Date(Date.UTC(y, m, 1)); const off = (wd - d.getUTCDay() + 7) % 7; return new Date(Date.UTC(y, m, 1 + off + 7 * (n - 1))); };
+    const wed = nth(3, 3), fri = nth(5, 3), today = new Date(Date.UTC(y, m, now.getUTCDate()));
+    const days = (d) => Math.round((d - today) / 864e5), md = d => `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+    const out = [];
+    const dw = days(wed); if (dw >= 0 && dw <= 6) out.push(dw === 0 ? `今天（${md(wed)}）台指期結算` : `週三（${md(wed)}）台指期結算`);
+    const df = days(fri); if ([2, 5, 8, 11].includes(m) && df >= 0 && df <= 6) out.push(`週五（${md(fri)}）美股四巫日`);
+    return out;
+  }
   function report(J, KL) {
     const item = id => KL?.items?.find(x => x.id === id);
     const tw = item('TWII'); if (!tw?.bars?.length) return null;
@@ -63,9 +80,13 @@
 
     // ---- 定調 ----
     let head, tags, tone;
-    if (X.c < X.m20) {
-      head = `跌破月線（第 ${X.below} 天），保守觀望，不搶空頭 V 轉`; tone = 'dn';
-      tags = ['不追 V 轉', '等站回月線', '多留現金'];
+    const ST = settleInfo(), lowLine = T.l1 && X.c > T.l1.v ? T.l1.v : null;
+    if (X.c < X.m20 && X.oneStarTwoYin) {
+      head = `一星二陰，止跌失敗${lowLine ? `：防再測前低 ${f0(lowLine)}，收盤跌破即空頭續勢` : '：空方力道仍在'}`; tone = 'dn';
+      tags = ['空手為王、現金為王', lowLine ? `死守 ${f0(lowLine)} 防線` : '不搶反彈', ST.length ? '等結算後表態' : '等紅 K 止跌再說'];
+    } else if (X.c < X.m20) {
+      head = `跌破月線（第 ${X.below} 天），保守觀望，不搶空頭 V 轉${lowLine ? `；前低 ${f0(lowLine)} 是最後防線` : ''}`; tone = 'dn';
+      tags = ['不追 V 轉', lowLine ? `守 ${f0(lowLine)} 前低` : '等站回月線', ST.length ? '等結算後表態' : '多留現金'];
     } else if (T.t === '多頭') {
       head = '多頭格局（頭頭高、底底高），順勢做多，拉回不破前底續抱'; tone = 'up';
       tags = ['順勢做多', '拉回找買點', `跌破底 ${f0(T.l1.v)} 減碼`];
@@ -87,12 +108,18 @@
     if (X.flat3 && X.c >= X.m20) s1.push(['mid', `連三根 K 線橫盤（以盤代跌）：突破橫盤高點 ${f0(X.boxHi)} 即短多確認；跌破 5 日線 ${f0(X.m5)} 則等第二隻腳`]);
     s1.push([X.four === 'bull' ? 'up' : X.four === 'bear' ? 'dn' : 'mid', `均線：${X.four === 'bull' ? '5／10／20／60 四線多排，可做長多' : X.four === 'bear' ? '四線空排，反彈都算空頭反彈' : '尚未四線多排，總資金勿放太大'}${X.c < X.m60 ? `；上方季線 ${f0(X.m60)} 是壓力` : `；站上季線 ${f0(X.m60)}`}`]);
     if (X.up20 && X.ded.length >= 3 && X.ded.slice(0, 3).some(v => v > X.c)) s1.push(['mid', '未來幾天扣抵值往上，股價必須同步上漲、拉開與扣抵區的距離，月線才不會再下彎']);
+    if (X.oneStarTwoYin) s1.push(['dn', '一星二陰：長黑後的變盤線之後又收黑，止跌失敗，恐再測前低']);
+    else if (X.morningStar) s1.push(['up', '晨星：長黑、變盤線後收紅站回長黑一半以上，止跌訊號']);
+    else if (X.harami) s1.push([X.harBlack ? 'dn' : 'mid', `母子懷抱${X.harBlack ? '（黑 K）：只代表空方力道減弱，不是止跌；變盤線的子線要收紅 K 才算止跌' : '：長黑後縮在母線內，等隔天方向'}`]);
+    if (lowLine) s1.push(['mid', `前低防線 ${f0(lowLine)}（距離 ${((X.c / lowLine - 1) * 100).toFixed(1)}%）：任何一天收盤跌破就是空頭續勢`]);
+    if (ST.length) s1.push(['mid', `${ST.join('、')}：結算週盤中震盪大，做多勝率低、做空有限空令與護盤夾擊，空手為王`]);
     if (X.topBlack) s1.push(['dn', `開高走低收黑（止漲黑 K），盤中高點 ${f0(X.hi)}；漲多回檔屬正常，看能否守住月線`]);
     if (X.blk >= 2) s1.push(['dn', `已連續 ${X.blk} 根黑 K，空方力道仍在，要修正規劃`]);
     const trTxt = { 多頭: '頭頭高、底底高 → 多頭', 空頭: X.c >= X.m20 ? '頭頭低、底底低 → 空頭強彈（站上月線不等於多頭）' : '頭頭低、底底低 → 空頭', 盤整: T.brokeHigh ? '已突破前高，等拉回底底高才確認多頭' : '頭底高低不一致 → 盤整' }[T.t];
     s1.push([T.t === '多頭' ? 'up' : T.t === '空頭' ? 'dn' : 'mid', `趨勢：${trTxt}${T.h1 ? `；前高 ${f0(T.brokeHigh ? Math.max(T.h1.v, T.h0?.v || 0) : T.h1.v)}` : ''}${T.l1 ? `、最近底 ${f0(T.l1.v)}${T.brokeLow ? '（已跌破）' : ''}` : ''}`]);
     if (nt) { const vn = nPrev ? nt.c - nPrev.c : null;
-      s1.push([nt.ch > 0 ? 'up' : nt.ch < 0 ? 'dn' : 'mid', `夜盤 ${f0(nt.c)}：比昨天日盤 ${sg(nt.ch)} 點${vn != null ? `、比前一晚夜盤 ${sg(vn)} 點` : ''}${Math.abs(nt.ch) < 50 ? '，開盤在平盤附近' : nt.ch > 0 ? '，開盤偏高' : '，開盤偏低'}；開高不一定漲、開低不一定跌，重點看收盤` ]); }
+      const stale = nk <= days.at(-1);
+      if (stale) s1.push(['mid', `今晚夜盤進行中，明早 07:20 後更新（上一場 ${nk.slice(5).replace('-', '/')} 清晨收 ${f0(nt.c)}，${sg(nt.ch)} 點）`]); else s1.push([nt.ch > 0 ? 'up' : nt.ch < 0 ? 'dn' : 'mid', `夜盤 ${f0(nt.c)}：比昨天日盤 ${sg(nt.ch)} 點${vn != null ? `、比前一晚夜盤 ${sg(vn)} 點` : ''}${Math.abs(nt.ch) < 50 ? '，開盤在平盤附近' : nt.ch > 0 ? '，開盤偏高' : '，開盤偏低'}；開高不一定漲、開低不一定跌，重點看收盤` ]); }
 
     // ---- 籌碼 ----
     const s2 = [];
