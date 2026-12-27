@@ -141,5 +141,5 @@ window.WL = (() => {
       m.querySelector('#wlo').onclick = () => { setMembership(code, [...sel]); close(); done?.(); };
     });
   }
-  return { get data() { return data; }, get id() { return id; }, get status() { return status; }, load, save, groups, groupsOf, findG, setMembership, addCat, addGroup, pick, modal, esc, on: f => subs.push(f), syncUrl: () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}watch.html?sync=${id}` };
+  return { account: async () => (await initFB()) && { uid: fbUid, col: fbDoc.parent }, get data() { return data; }, get id() { return id; }, get status() { return status; }, load, save, groups, groupsOf, findG, setMembership, addCat, addGroup, pick, modal, esc, on: f => subs.push(f), syncUrl: () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}watch.html?sync=${id}` };
 })();

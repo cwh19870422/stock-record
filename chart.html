@@ -92,7 +92,7 @@ details.box[open]>summary::before{content:'▼ '}
   <div class="head"><span class="n" id="name"></span><span class="c" id="close"></span><span id="chg" style="white-space:nowrap"></span><span id="live" style="font-size:12px"></span></div>
   <div id="tags"></div>
   <div class="altxt" id="altxt"></div>
-  <div class="per" id="per"><button data-p="d" class="on">日K</button><button data-p="w">週K</button><span class="act"><button id="simBtn" style="display:none">🔍 找相似走勢</button><button id="star" style="display:none">☆ 加入自選</button></span></div>
+  <div class="per" id="per"><button data-p="d" class="on">日K</button><button data-p="w">週K</button><span id="branch"></span><span class="act"><button id="simBtn" style="display:none">🔍 找相似走勢</button><button id="star" style="display:none">☆ 加入自選</button></span></div>
   <div class="info" id="info">載入中…</div>
   <div class="tg" id="tg">
     <label><input type="checkbox" data-t="wv">頭底</label>
@@ -121,6 +121,7 @@ details.box[open]>summary::before{content:'▼ '}
     <b>布林通道：</b>中軌＝20 日均線，上下軌＝中軌 ± 2 倍標準差。股價碰上軌偏強但易拉回，碰下軌偏弱但有支撐；通道變窄代表即將變盤。<br>
     <b>三大法人：</b>紅柱＝買超、綠柱＝賣超（單位：張）。外資看大方向，投信連續買超常是作帳行情，自營商偏短線。
   </details>
+  <button id="brImp" hidden>匯入關鍵分點</button>
 </main>
 <footer>資料：Yahoo Finance、期交所、證交所、櫃買中心｜圖表：<a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="font-size:12px">TradingView</a>｜每天自動更新｜僅供參考，非投資建議</footer>
 
@@ -130,6 +131,7 @@ details.box[open]>summary::before{content:'▼ '}
 <script src="pm/wl.js"></script>
 <script src="pm/alert.js"></script>
 <script src="pm/tags.js"></script>
+<script src="pm/branch.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 let P = 2;
@@ -352,6 +354,7 @@ async function show(id, keep = false, perChange = false) {
     C_.vol.priceScale('right').applyOptions({ scaleMargins: { top: .12, bottom: ALM.length ? .2 : .04 } });
     drawAlm();
     $('#tags').innerHTML = TAGS.html(it.id, true);
+    BRANCH.show(it.group === 'stock' ? it.id : '');
     $('#altxt').innerHTML = it.group === 'stock' ? ALERT.text(it.id) : '';
   }
   drawWaves(B);
