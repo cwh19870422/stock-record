@@ -9,7 +9,7 @@ const num = x => { const v = parseFloat(String(x ?? '').replace(/[,\s]/g, '')); 
 const r2 = x => Math.round(x * 100) / 100;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ymd = d => d.toISOString().slice(0, 10);
-const okCode = c => /^\d{4}$/.test(c) || /^00\d{2,4}[A-Z]?$/.test(c);
+const okCode = c => /^\d{4}$|^91\d{4}$/.test(c) || /^00\d{2,4}[A-Z]?$/.test(c);
 fs.mkdirSync('k', { recursive: true });
 const log = [];
 const say = s => { console.log(s); log.push(s); };
