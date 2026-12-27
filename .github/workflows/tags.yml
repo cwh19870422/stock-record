@@ -1,0 +1,36 @@
+name: 個股標籤更新（股本・期貨・權證）
+
+on:
+  schedule:
+    - cron: '20 11 * * 1-5'   # 台北 19:20（週一～五）
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pm/tags.mjs', '.github/workflows/tags.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tags
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 抓股本、股票期貨、權證
+        run: node pm/tags.mjs
+      - name: 存檔
+        run: |
+          git config user.name "stock-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add k/tags.json k/tags_log.txt
+          git diff --cached --quiet && exit 0
+          git commit -qm "個股標籤 $(TZ=Asia/Taipei date '+%F %H:%M')"
+          for i in 1 2 3 4; do git pull --rebase -q && git push && break; sleep 8; done
