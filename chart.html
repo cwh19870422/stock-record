@@ -90,6 +90,7 @@ details.box[open]>summary::before{content:'▼ '}
 </header>
 <main>
   <div class="head"><span class="n" id="name"></span><span class="c" id="close"></span><span id="chg" style="white-space:nowrap"></span><span id="live" style="font-size:12px"></span></div>
+  <div id="tags"></div>
   <div class="altxt" id="altxt"></div>
   <div class="per" id="per"><button data-p="d" class="on">日K</button><button data-p="w">週K</button><span class="act"><button id="simBtn" style="display:none">🔍 找相似走勢</button><button id="star" style="display:none">☆ 加入自選</button></span></div>
   <div class="info" id="info">載入中…</div>
@@ -128,6 +129,7 @@ details.box[open]>summary::before{content:'▼ '}
 <script src="pm/rt.js?v=2"></script>
 <script src="pm/wl.js"></script>
 <script src="pm/alert.js"></script>
+<script src="pm/tags.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 let P = 2;
@@ -343,12 +345,13 @@ async function show(id, keep = false, perChange = false) {
   [S.dif, S.sig, S.osc].forEach(x => x.applyOptions({ priceFormat: { type: 'price', precision: prec ? 2 : 0, minMove: prec ? 0.01 : 1 } }));
   S.candle.setData(B.map(b => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
   // 處置／注意標示：成交量下方的三角形（紫＝處置中、綠＝注意股）
-  await ALERT.load();
+  await Promise.all([ALERT.load(), TAGS.load()]);
   { const key = KEYF[PER], PP = ALERT.periods(it.id), NN = new Set(ALERT.notices(it.id).map(key));
     const inP = t => PP.some(p => PER === 'd' ? p[0] <= t && t <= p[1] : key(p[0]) <= t && t <= key(p[1]));
     ALM = TG.al === false || it.group !== 'stock' ? [] : B.map(b => ({ t: b[0], p: inP(b[0]), n: NN.has(b[0]) })).filter(x => x.p || x.n);
     C_.vol.priceScale('right').applyOptions({ scaleMargins: { top: .12, bottom: ALM.length ? .2 : .04 } });
     drawAlm();
+    $('#tags').innerHTML = TAGS.html(it.id, true);
     $('#altxt').innerHTML = it.group === 'stock' ? ALERT.text(it.id) : '';
   }
   drawWaves(B);

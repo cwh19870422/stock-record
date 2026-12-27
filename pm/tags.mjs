@@ -1,5 +1,5 @@
 // 個股標籤：股本（大／中／小型股）、有沒有股票期貨、有沒有權證 → k/tags.json
-// { asOf, cap: { 代號: 股本(億) }, f: { 代號: [每口股數, ...] }, w: { 代號: [認購檔數, 認售檔數] }, ok: { cap, f, wL, wO } }
+// { asOf, cap: { 代號: 股本(億) }, f: { 代號: [期貨契約代碼, ...] }, w: { 代號: [認購檔數, 認售檔數] }, ok: { cap, f, wL, wO } }
 // ok.* = 該份資料最後成功更新的日期；null 代表從沒抓到過，畫面就不顯示「無」，避免把「沒資料」當成「沒有」
 import fs from 'node:fs';
 
@@ -72,11 +72,11 @@ try {
   A.forEach(x => {
     const c = String(pick(x, 'StockCode', 'SecurityCode', 'StockId', '證券代號') ?? Object.values(x).find(v => okCode(String(v).trim())) ?? '').trim();
     if (!okCode(c)) return;
-    const s = num(pick(x, 'Shares', 'Units', '股數')); (F[c] ||= []); if (s && !F[c].includes(s)) F[c].push(s);
+    (F[c] ||= []).push(String(pick(x, 'Contract') ?? ''));
   });
   const n = Object.keys(F).length; say(`股票期貨標的：${n} 檔`);
   if (n < 100) throw new Error('檔數太少，保留舊資料');
-  Object.values(F).forEach(a => a.sort((a, b) => b - a)); out.f = F; out.ok.f = today;
+  out.f = F; out.ok.f = today;
 } catch (e) { say('⚠️ 股票期貨：' + e.message); }
 // ---------- 3. 權證（上市、上櫃權證基本資料彙總表，只算還沒到期的）----------
 for (const [key, m, urls] of [
