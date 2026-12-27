@@ -36,6 +36,15 @@ window.WL = (() => {
     })();
     return fbReady;
   }
+  // App 的登入狀態記在預設的 Firebase app（[DEFAULT]）底下，要用同一個名稱才讀得到
+  async function account() {
+    await initFB();
+    if (!window.firebase?.firestore) return null;
+    const cfg = await fetch('config.json', { cache: 'no-store' }).then(r => r.json());
+    const app = firebase.apps.find(a => a.name === '[DEFAULT]') || firebase.initializeApp(cfg.firebase), auth = app.auth();
+    const user = await new Promise(res => { const u = auth.onAuthStateChanged(x => { u(); res(x); }); setTimeout(() => res(auth.currentUser), 8000); });
+    return user && { uid: user.uid, col: app.firestore().collection(`users/${user.uid}/wl`) };
+  }
   const codesOf = d => (d?.cats || []).reduce((n, c) => n + c.groups.reduce((m, g) => m + g.codes.length, 0), 0);
   // 合併：同名大分類／分類合在一起，股票聯集
   function merge(a, b) {
@@ -141,5 +150,5 @@ window.WL = (() => {
       m.querySelector('#wlo').onclick = () => { setMembership(code, [...sel]); close(); done?.(); };
     });
   }
-  return { account: async () => (await initFB()) && { uid: fbUid, col: fbDoc.parent }, get data() { return data; }, get id() { return id; }, get status() { return status; }, load, save, groups, groupsOf, findG, setMembership, addCat, addGroup, pick, modal, esc, on: f => subs.push(f), syncUrl: () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}watch.html?sync=${id}` };
+  return { account, get data() { return data; }, get id() { return id; }, get status() { return status; }, load, save, groups, groupsOf, findG, setMembership, addCat, addGroup, pick, modal, esc, on: f => subs.push(f), syncUrl: () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}watch.html?sync=${id}` };
 })();
