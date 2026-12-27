@@ -43,7 +43,10 @@ function toDate(s) { // 民國或西元 → YYYY-MM-DD
 
 const old = readJSON(OUT, { cap: {}, f: {}, w: {}, wL: {}, wO: {}, ok: {} });
 const list = readJSON('k/list.json', []);
-const byName = new Map(list.map(x => [x[1].replace(/\s/g, ''), x[0]]));
+const nm = s => String(s).replace(/[\s*＊]/g, '').replace(/[（(]原名.*$/, '');
+const byName = new Map(list.map(x => [nm(x[1]), x[0]]));
+// 權證表偶爾用公司全名（勤凱科技＝勤凱）：找唯一一檔名稱是它開頭的
+const findCode = u => { const n = nm(u); if (byName.has(n)) return byName.get(n); const a = [...byName].filter(([k]) => k.length >= 2 && n.startsWith(k) && /^(科技|電子|電通|股份|工業|實業)/.test(n.slice(k.length))); return a.length === 1 ? a[0][1] : null; };
 const out = { asOf: today, cap: { ...old.cap }, f: old.f || {}, wL: old.wL || {}, wO: old.wO || {}, ok: { cap: null, f: null, wL: null, wO: null, ...old.ok } };
 
 // ---------- 1. 股本 ----------
@@ -61,20 +64,15 @@ const out = { asOf: today, cap: { ...old.cap }, f: old.f || {}, wL: old.wL || {}
   }
   if (good === 2) out.ok.cap = today;
 }
-// ---------- 2. 股票期貨（期交所：股票期貨／選擇權交易標的）----------
+// ---------- 2. 股票期貨（期交所開放資料 API：股票期貨交易標的）----------
 try {
-  const h = await get('https://www.taifex.com.tw/cht/2/stockLists');
-  const cell = s => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
-  const trs = [...h.matchAll(/<tr[\s\S]*?<\/tr>/gi)].map(m => [...m[0].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(x => cell(x[1])));
-  const H = trs.find(r => r.some(c => c.replace(/\s/g, '') === '證券代號')) || [];
-  const ix = w => H.findIndex(c => c.replace(/\s/g, '').includes(w));
-  const iC = ix('證券代號'), iF = ix('是否為股票期貨'), iS = ix('股數');
-  say(`期貨欄位：${H.join('｜')}`);
-  if (iC < 0 || iF < 0) throw new Error('找不到欄位');
+  const A = parse(await get('https://openapi.taifex.com.tw/v1/SSFLists'));
+  say(`股票期貨 ${A.length} 筆｜${JSON.stringify(A.slice(0, 2)).slice(0, 900)}`);
   const F = {};
-  trs.forEach(r => {
-    const c = r[iC]; if (!okCode(c || '') || !/[●◎○]/.test(r[iF] || '')) return;
-    const s = num(r[iS]); (F[c] ||= []); if (s && !F[c].includes(s)) F[c].push(s);
+  A.forEach(x => {
+    const c = String(pick(x, 'StockCode', 'SecurityCode', 'StockId', '證券代號') ?? Object.values(x).find(v => okCode(String(v).trim())) ?? '').trim();
+    if (!okCode(c)) return;
+    const s = num(pick(x, 'Shares', 'Units', '股數')); (F[c] ||= []); if (s && !F[c].includes(s)) F[c].push(s);
   });
   const n = Object.keys(F).length; say(`股票期貨標的：${n} 檔`);
   if (n < 100) throw new Error('檔數太少，保留舊資料');
@@ -93,7 +91,7 @@ for (const [key, m, urls] of [
       A.forEach(x => {
         const e = toDate(pick(x, '最後交易日', 'LastTradingDate')); if (e && e < today) { exp++; return; }
         const u = String(pick(x, '標的證券', '標的代號', 'Underlying') ?? '').trim();
-        const c = u.match(/^(\d{4}|00\d{2,4}[A-Z]?)(?!\d)/)?.[1] || byName.get(u.replace(/\s/g, ''));
+        const c = u.match(/^(\d{4}|00\d{2,4}[A-Z]?)(?!\d)/)?.[1] || findCode(u);
         if (!c) { miss.add(u); return; }
         const put = /售|熊|Put/i.test(`${pick(x, '權證類型') ?? ''}${pick(x, '類別') ?? ''}`);
         (W[c] ||= [0, 0])[put ? 1 : 0]++; hit++;
