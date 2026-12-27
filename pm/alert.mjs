@@ -54,7 +54,7 @@ function parsePunish(tag, j) {
   let n = 0;
   rows.forEach(r => {
     const code = clean(r[ic >= 0 ? ic : 2]);
-    if (!/^\d{4}$|^00\d{2,4}[A-Z]?$/.test(code)) return;
+    if (!/^\d{4}$|^91\d{4}$|^00\d{2,4}[A-Z]?$/.test(code)) return;
     let rg = ip >= 0 ? range(r[ip]) : null;
     if (!rg) for (const x of r) { rg = range(x); if (rg) break; }
     if (!rg) return;
@@ -74,7 +74,7 @@ function parseNotice(tag, j) {
   let n = 0;
   rows.forEach(r => {
     const code = clean(r[ic >= 0 ? ic : 1]);
-    if (!/^\d{4}$|^00\d{2,4}[A-Z]?$/.test(code)) return;
+    if (!/^\d{4}$|^91\d{4}$|^00\d{2,4}[A-Z]?$/.test(code)) return;
     const d = id >= 0 ? toDate(r[id]) : null;
     if (d) { addN(code, d); n++; }
   });

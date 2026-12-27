@@ -38,7 +38,7 @@ function parse(fields, rows, tag) {
   const z = v => Math.round(v / 1000);
   rows.forEach(r => {
     const code = String(r[c.code]).trim();
-    if (!/^\d{4}$|^00\d{2,4}[A-Z]?$/.test(code)) return;
+    if (!/^\d{4}$|^91\d{4}$|^00\d{2,4}[A-Z]?$/.test(code)) return;
     m.set(code, [z(c.fi.reduce((s, i) => s + num(r[i]), 0)), z(num(r[c.it])), c.dl >= 0 ? z(num(r[c.dl])) : 0, c.dh >= 0 ? z(num(r[c.dh])) : 0]);
   });
   return m;
@@ -73,7 +73,7 @@ async function tpex(d) {
 // 櫃買欄位順序：代號,名稱,[外資不含自營商 買/賣/超],[外資自營商 買/賣/超],[外資合計 買/賣/超],[投信],[自營商自行買賣],[自營商避險],[自營商合計],三大法人合計
 function pos(rows) {
   const z = v => Math.round(num(v) / 1000), m = new Map();
-  rows.forEach(r => { const code = String(r[0]).trim(); if (/^\d{4}$|^00\d{2,4}[A-Z]?$/.test(code)) m.set(code, [z(r[10]), z(r[13]), z(r[16]), z(r[19])]); });
+  rows.forEach(r => { const code = String(r[0]).trim(); if (/^\d{4}$|^91\d{4}$|^00\d{2,4}[A-Z]?$/.test(code)) m.set(code, [z(r[10]), z(r[13]), z(r[16]), z(r[19])]); });
   if (!pos.said) { pos.said = 1; say(`上櫃：用固定欄位（例：${rows[0][0]} ${rows[0][1]} 外資 ${z(rows[0][10])} 投信 ${z(rows[0][13])}）`); }
   return m;
 }
