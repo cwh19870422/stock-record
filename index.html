@@ -763,11 +763,13 @@ function divHtml(h){
   else if(n.guess)note=`尚未公告，依過去配息時間與上次每股 ${n.amt} 元推估`;
   else note=`${n.ex>today?md(n.ex)+' 除息（前一個交易日收盤仍持有才領得到）':md(n.ex)+' 已除息，等發放'}・${n.amt==null?'金額未公告':n.amtEst?'金額未公告，先用上次每股 '+n.amt+' 元估':'每股 '+n.amt+' 元'}`;
   const rows=D.wait.slice(1); // 已領的只累加總額；同時有兩次以上待領時，才列出後面幾次
+  const last4=ETFDIV.d[h.code].filter(r=>r[2]>0).slice(-4).reverse();
   const line=x=>`<div class="lot"><span>${ymd(x.pay)} 發放${x.payEst?'（約）':''}・${md(x.ex)} 除息<br>${qtyTxt(x.sh)} × ${x.amt==null?'未公告':x.amt+(x.amtEst?'（估）':'')}</span><span style="text-align:right;white-space:nowrap">待領<br><b style="color:var(--ink)">${x.cash==null?'-':fmt(x.cash)}</b></span></div>`;
   return `<div class="dv"><div class="dvt">💰 股利${D.freq?`<span class="tag-m">${D.freq}</span>`:''}</div>
     <div class="dvg"><div><span>下次發放</span><b>${when}</b></div><div><span>${n&&n.amtEst?'預估可領':'可領'}</span><b class="up">${n&&n.cash!=null?fmt(n.cash):'-'}</b></div><div><span>累積已領</span><b>${fmt(D.total)}</b></div></div>
     <div class="slnote">${note}</div>
-${rows.map(line).join('')}</div>`;
+${rows.map(line).join('')}
+    ${last4.length?`<div class="expand" style="margin-top:4px" data-k="D${h.code}" onclick="tog(this)">▾ 最近 ${last4.length} 期股利</div><div class="lots" style="display:none">${last4.map(([ex,,amt])=>`<div class="lot"><span>${ymd(ex)} 除息</span><b style="color:var(--ink)">每股 ${amt} 元</b></div>`).join('')}</div>`:''}</div>`;
 }
 // 已實現卡片：買進原因、賣出原因、買進失誤、賣出失誤、檢討
 function whyHtml(r){
@@ -978,8 +980,8 @@ function renderView(){
     V.innerHTML=H.length?H.map(h=>`<div class="item">
       <div class="nm">${h.code} ${esc(info(h.code).name)}${ALERT.badge(h.code)}</div>${ALERT.status(h.code).p?`<div class="meta" style="color:#c81e1e">${ALERT.text(h.code).split('<br>')[0].replace('需預收款券','賣出需預收股票')}</div>`:''}<div class="meta">${qtyTxt(h.shares)}・總成本 ${fmt(h.cost)}${h.cp!=null?'・'+cpName(h.code)+' '+fmtP(h.cp):''}</div>
       <div class="cpl"><div><span>${new Set(h.lots.map(l=>l.buy.price)).size>1?'買進均價':'買進價'}</span><b>${fmtP(+(h.lots.reduce((a,l)=>a+l.buy.price*l.left,0)/h.shares).toFixed(2))}</b></div><div style="text-align:right">${h.upl!=null?`<span>損益 ${h.pct.toFixed(2)}%</span><b class="${cls(h.upl)}">${sgn(h.upl)}</b>`:'<span>損益</span><b style="color:var(--sub);font-size:15px">無收盤價</b>'}</div></div>
-      ${slHtml(h)}
       ${divHtml(h)}
+      ${slHtml(h)}
       <div class="expand" data-k="L${h.code}" onclick="tog(this)">▾ ${h.lots.length} 批買進明細</div>
       <div class="lots" style="display:none">${h.lots.map(l=>{const c=(l.buy.price*l.buy.shares+l.buy.fee)*l.left/l.buy.shares;let lp=null;if(h.cp!=null){const a=h.cp*l.left;lp=a-fee(a)-tax(h.code,a,false)-c}
         return `<div class="lot" style="flex-direction:column"><div style="display:flex;justify-content:space-between;gap:8px"><span>${dt(l.buy.date)} @${fmtP(l.buy.price)}・剩 ${qtyTxt(l.left)}・${days(l.buy.date,new Date())}天</span>${lp!=null?`<span class="${cls(lp)}">${sgn(lp)}</span>`:''}</div>
