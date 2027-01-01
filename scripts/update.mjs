@@ -89,6 +89,50 @@ async function backfillMarket() {
   console.log(`補大盤：抓了 ${n} 個月，共 ${Object.keys(sorted).length} 天`);
 }
 
+// ---------- 2c. ETF 股利（除息日、發放日、每單位金額）----------
+// 上市：證交所 ETF 收益分配（一次抓全部）；上櫃：FinMind（逐檔，每次只查最久沒查的一批）
+const DIV_FROM = 2024, OTC_PER_RUN = 60;
+async function updateEtfDiv() {
+  const F = 'data/etfdiv.json', old = readJSON(F, { d: {} }), d = old.d || {}, t = old.t || {};
+  const rocD = s => { const m = String(s || '').match(/(\d+)年(\d+)月(\d+)日/); return m ? `${+m[1] + 1911}-${m[2]}-${m[3]}` : ''; };
+  const amtOf = x => { const v = num(x); return v > 0 ? v : null; };
+  // 同一個除息日只留一筆；已公告的金額不會被空白蓋掉
+  const merge = (code, rows) => {
+    const m = new Map((d[code] || []).map(r => [r[0], r]));
+    rows.forEach(([ex, pay, amt]) => { if (!ex) return; const o = m.get(ex); m.set(ex, [ex, pay || o?.[1] || '', amt ?? o?.[2] ?? null]); });
+    if (m.size) d[code] = [...m.values()].sort((a, b) => a[0].localeCompare(b[0]));
+  };
+  const cur = +today.slice(0, 4), got = new Map();
+  let ok = true, n = 0;
+  for (let y = Object.keys(d).length ? cur - 1 : DIV_FROM; y <= cur; y++) { // 年度是「公告年度」，隔年 1 月的配息會列在前一年
+    try {
+      const j = await getJSON(`https://www.twse.com.tw/rwd/zh/ETF/etfDiv?startDate=${y}0101&endDate=${y}1231&response=json`);
+      if (!Array.isArray(j.data)) throw new Error('格式不符');
+      j.data.forEach(r => { const c = String(r[0]).trim(); if (!got.has(c)) got.set(c, []); got.get(c).push([rocD(r[2]), rocD(r[4]), amtOf(r[5])]); n++; });
+    } catch (e) { ok = false; console.log('⚠️ ETF 股利', y, e.message); }
+    await new Promise(r => setTimeout(r, 2500));
+  }
+  for (const [c, rows] of got) {
+    if (ok && d[c]) d[c] = d[c].filter(r => r[0] <= today); // 還沒除息的以最新公告為準（日期可能改）
+    merge(c, rows);
+  }
+  const otc = readJSON('data/stocks.json', []).filter(s => s[3] === '櫃' && (s[2] === 'E' || s[2] === 'B')).map(s => s[0])
+    .filter(c => t[c] !== today).sort((a, b) => (t[a] || '').localeCompare(t[b] || '')).slice(0, OTC_PER_RUN);
+  let k = 0;
+  for (const c of otc) {
+    try {
+      const j = await getJSON(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividend&data_id=${c}&start_date=${DIV_FROM}-01-01`);
+      if (!Array.isArray(j.data)) throw new Error(j.msg || '格式不符');
+      const rows = j.data.map(x => [x.CashExDividendTradingDate, x.CashDividendPaymentDate, amtOf(x.CashEarningsDistribution)]);
+      if (rows.length && d[c]) d[c] = d[c].filter(r => r[0] <= today);
+      merge(c, rows); t[c] = today; k++;
+    } catch (e) { console.log('⚠️ 上櫃 ETF 股利', c, e.message); if (/HTTP 4(02|29)/.test(e.message)) break; } // 用量到上限，下次再補
+    await new Promise(r => setTimeout(r, 400));
+  }
+  if (n || k) writeJSON(F, { u: today, d, t });
+  console.log(`ETF 股利：上市 ${got.size} 檔 ${n} 筆，上櫃查了 ${k}/${otc.length} 檔，共 ${Object.keys(d).length} 檔`);
+}
+
 // ---------- 3. 交易當日新聞（寫回 Firebase）----------
 async function news(q, date, n) {
   const next = new Date(Date.parse(date) + 864e5).toISOString().slice(0, 10);
@@ -178,6 +222,6 @@ async function probeTicks() {
   console.log(`走勢來源檢查 ${d}：個股 ${a ? a.p.length + ' 點（' + a.iv + '）' : '失敗'}，大盤 ${b ? b.p.length + ' 點' : '失敗'}`);
 }
 fs.mkdirSync('data', { recursive: true });
-for (const [name, fn] of [['股票', updateStocks], ['大盤', updateMarket], ['補大盤', backfillMarket],['新聞', updateNews]]) {
+for (const [name, fn] of [['股票', updateStocks], ['大盤', updateMarket], ['補大盤', backfillMarket], ['ETF股利', updateEtfDiv], ['新聞', updateNews]]) {
   try { await fn(); } catch (e) { console.log(`⚠️ ${name}更新失敗：`, e.message); }
 }

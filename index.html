@@ -61,6 +61,12 @@ textarea{min-height:64px;resize:vertical}
 .sl.hit{outline:2px solid currentColor}.sl.stop.hit{color:var(--down)}.sl.tgt.hit{color:var(--up)}
 .sl.none{background:#f5ecdc;color:var(--sub);display:flex;justify-content:space-between;align-items:center}
 .hold .slbar{margin-top:8px}.hold .sl{padding:5px 8px}.hold .sl b{font-size:15px}
+.dv{margin-top:8px;background:#f7f0e3;border-radius:10px;padding:8px 10px}
+.dvt{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.dvg{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:8px;margin-top:5px}
+.dvg>div{min-width:0}.dvg>div:nth-child(2){text-align:center}.dvg>div:nth-child(3){text-align:right}
+.dvg span{display:block;font-size:12px;color:var(--sub)}.dvg b{font-size:16px;white-space:nowrap}
+.dv .slnote{line-height:1.5}
 .item .why .miss{color:#b5651d;font-weight:600}
 .cpl{display:flex;justify-content:space-between;gap:10px;margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
 .cpl span{display:block;font-size:12px;color:var(--sub)}.cpl b{font-size:22px;font-weight:700;white-space:nowrap}
@@ -446,6 +452,7 @@ nav button.on{color:var(--navon);font-weight:700}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="pm/rt.js?v=2"></script>
 <script src="pm/alert.js"></script>
+<script src="pm/div.js"></script>
 <script>
 // ================= 基本設定 =================
 const DEF_SET={disc:0.28,min:20,bondTax:0,stopPct:5,targetPct:10,tags:["短線","波段","存股","題材","跟單"],
@@ -456,6 +463,7 @@ const RS_LABEL={buy:'買進原因',sell:'賣出原因'};
 const missS=v=>Array.isArray(v)?v.join('、'):(v||'');
 const DEF_FOLDERS=[{id:'f1',name:'經典名句'},{id:'f2',name:'注意事項'},{id:'f3',name:'操作心法'}];
 let NOTES=[], FOLDERS=null, IMGC={}, nCur='all', nTag=null;
+let ETFDIV=null;
 let STOCKS=[], SMAP={}, PRICES={date:'',p:{}}, MKT={}, MKT_LAST='', AUTO={};
 let DB={buys:[],sells:[],set:JSON.parse(JSON.stringify(DEF_SET))};
 let fb=null, uid=null, unsub=[];
@@ -494,7 +502,8 @@ function uid8(){return Date.now().toString(36)+Math.random().toString(36).slice(
 async function boot(){
   const v=new Date().toISOString().slice(0,13);
   const get=(u,d)=>fetch(u+'?v='+v).then(r=>r.ok?r.json():d).catch(()=>d);
-  const [cfg,st,pr,mk]=await Promise.all([get('config.json',{}),get('data/stocks.json',[]),get('data/prices.json',{date:'',p:{}}),get('data/market.json',{})]);
+  const [cfg,st,pr,mk,dv]=await Promise.all([get('config.json',{}),get('data/stocks.json',[]),get('data/prices.json',{date:'',p:{}}),get('data/market.json',{}),get('data/etfdiv.json',null)]);
+  ETFDIV=dv;
   STOCKS=st; SMAP=Object.fromEntries(st.map(s=>[s[0],{code:s[0],name:s[1],t:s[2],m:s[3]}]));
   PRICES=pr; MKT=mk; MKT_LAST=Object.keys(mk).sort().pop()||'';
   if(!cfg.firebase||!cfg.firebase.apiKey){
@@ -740,6 +749,26 @@ function slHtml(h){
     <div class="sl stop${hs?' hit':''}"><span>停損</span><b>${st?fmtP(st):'-'}</b><small>${hs?'⚠️ 已跌破':st?d(st):''}</small></div>
     <div class="sl tgt${ht?' hit':''}"><span>停利</span><b>${tg?fmtP(tg):'-'}</b><small>${ht?'🎯 已達到':tg?d(tg):''}</small></div></div>${diff?'<div class="slnote">各批設定不同，顯示最近一批；各批明細在「買進明細」</div>':''}`;
 }
+// 持股卡片：ETF 股利（下次發放、預計可領、累積已領）
+function divHtml(h){
+  const t=info(h.code).t;if(t!=='E'&&t!=='B')return '';
+  const box=x=>`<div class="dv"><div class="dvt">💰 股利${x}</div></div>`;
+  if(!ETFDIV||!ETFDIV.d)return box('：資料更新中');
+  const today=nowLocal().slice(0,10),D=DIV.calc(ETFDIV.d[h.code],h.code,DB.buys,DB.sells,today);
+  if(!D)return box('：查無配息紀錄');
+  const n=D.next,md=d=>d.slice(5).replace('-','/'),ymd=d=>d.replace(/-/g,'/');
+  const when=!n?'未公告':n.guess?'約 '+n.pay.slice(0,7).replace('-','/'):(n.payEst?'約 ':'')+ymd(n.pay);
+  let note='';
+  if(!n)note='下一次配息還沒公告';
+  else if(n.guess)note=`尚未公告，依過去配息時間與上次每股 ${n.amt} 元推估`;
+  else note=`${n.ex>today?md(n.ex)+' 除息（前一個交易日收盤仍持有才領得到）':md(n.ex)+' 已除息，等發放'}・${n.amt==null?'金額未公告':n.amtEst?'金額未公告，先用上次每股 '+n.amt+' 元估':'每股 '+n.amt+' 元'}`;
+  const rows=D.wait.slice(1); // 已領的只累加總額；同時有兩次以上待領時，才列出後面幾次
+  const line=x=>`<div class="lot"><span>${ymd(x.pay)} 發放${x.payEst?'（約）':''}・${md(x.ex)} 除息<br>${qtyTxt(x.sh)} × ${x.amt==null?'未公告':x.amt+(x.amtEst?'（估）':'')}</span><span style="text-align:right;white-space:nowrap">待領<br><b style="color:var(--ink)">${x.cash==null?'-':fmt(x.cash)}</b></span></div>`;
+  return `<div class="dv"><div class="dvt">💰 股利${D.freq?`<span class="tag-m">${D.freq}</span>`:''}</div>
+    <div class="dvg"><div><span>下次發放</span><b>${when}</b></div><div><span>${n&&n.amtEst?'預估可領':'可領'}</span><b class="up">${n&&n.cash!=null?fmt(n.cash):'-'}</b></div><div><span>累積已領</span><b>${fmt(D.total)}</b></div></div>
+    <div class="slnote">${note}</div>
+${rows.map(line).join('')}</div>`;
+}
 // 已實現卡片：買進原因、賣出原因、買進失誤、賣出失誤、檢討
 function whyHtml(r){
   const s=r.sell,seen=new Set(),bt=r.matches.map(m=>rtxt(m.buy)).filter(t=>t&&!seen.has(t)&&seen.add(t)).join('／');
@@ -950,6 +979,7 @@ function renderView(){
       <div class="nm">${h.code} ${esc(info(h.code).name)}${ALERT.badge(h.code)}</div>${ALERT.status(h.code).p?`<div class="meta" style="color:#c81e1e">${ALERT.text(h.code).split('<br>')[0].replace('需預收款券','賣出需預收股票')}</div>`:''}<div class="meta">${qtyTxt(h.shares)}・總成本 ${fmt(h.cost)}${h.cp!=null?'・'+cpName(h.code)+' '+fmtP(h.cp):''}</div>
       <div class="cpl"><div><span>${new Set(h.lots.map(l=>l.buy.price)).size>1?'買進均價':'買進價'}</span><b>${fmtP(+(h.lots.reduce((a,l)=>a+l.buy.price*l.left,0)/h.shares).toFixed(2))}</b></div><div style="text-align:right">${h.upl!=null?`<span>損益 ${h.pct.toFixed(2)}%</span><b class="${cls(h.upl)}">${sgn(h.upl)}</b>`:'<span>損益</span><b style="color:var(--sub);font-size:15px">無收盤價</b>'}</div></div>
       ${slHtml(h)}
+      ${divHtml(h)}
       <div class="expand" data-k="L${h.code}" onclick="tog(this)">▾ ${h.lots.length} 批買進明細</div>
       <div class="lots" style="display:none">${h.lots.map(l=>{const c=(l.buy.price*l.buy.shares+l.buy.fee)*l.left/l.buy.shares;let lp=null;if(h.cp!=null){const a=h.cp*l.left;lp=a-fee(a)-tax(h.code,a,false)-c}
         return `<div class="lot" style="flex-direction:column"><div style="display:flex;justify-content:space-between;gap:8px"><span>${dt(l.buy.date)} @${fmtP(l.buy.price)}・剩 ${qtyTxt(l.left)}・${days(l.buy.date,new Date())}天</span>${lp!=null?`<span class="${cls(lp)}">${sgn(lp)}</span>`:''}</div>
